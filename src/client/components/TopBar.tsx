@@ -89,10 +89,10 @@ export function TopBar({
                 onResetEngine();
               }
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200 lg:hidden"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-100/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200 lg:hidden"
             title="FFmpeg WASM 엔진 상태"
           >
-            <span className={`h-2 w-2 rounded-full ${statusColor}`} />
+            <span className={`h-2 w-2 shrink-0 rounded-full ${statusColor}`} />
             <span>
               {engine.status === "loading"
                 ? `${Math.round(engine.loadProgress * 100)}%`
@@ -100,8 +100,8 @@ export function TopBar({
                   ? "처리중"
                   : engine.status === "ready"
                     ? engine.mode === "mt"
-                      ? "MT 준비"
-                      : "ST 준비"
+                      ? "MT"
+                      : "ST"
                     : "WASM"}
             </span>
           </button>

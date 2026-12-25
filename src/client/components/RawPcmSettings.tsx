@@ -57,18 +57,18 @@ export function RawPcmSettings({
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <AudioWaveform className="h-4 w-4 text-cyan-500" />
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <AudioWaveform className="h-4 w-4 shrink-0 text-cyan-500" />
           <span className="text-xs font-bold text-slate-900 dark:text-white">
             원시 오디오 (Raw PCM) 입력 설정
           </span>
           {autoDetected && (
-            <span className="rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-cyan-300">
+            <span className="whitespace-nowrap rounded-full bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-cyan-300">
               PCM 자동 감지됨
             </span>
           )}
           {config.enabled && estDuration !== null && (
-            <span className="rounded-md bg-slate-200/80 px-2 py-0.5 font-mono-code text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-cyan-300">
+            <span className="whitespace-nowrap rounded-md bg-slate-200/80 px-2 py-0.5 font-mono-code text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-cyan-300">
               추정 길이 {formatTime(estDuration)}
             </span>
           )}
