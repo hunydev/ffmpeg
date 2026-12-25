@@ -308,3 +308,31 @@ export interface BuiltCommand {
   summary: string;
   multiOutputPattern?: string;
 }
+
+export interface ToolUsageRecord {
+  count: number;
+  lastUsedAt: number;
+}
+
+export type ToolUsageMap = Partial<Record<ToolId, ToolUsageRecord>>;
+
+export interface SavedPreset {
+  id: string;
+  name: string;
+  toolId: ToolId;
+  options: unknown;
+  rawPcm?: RawPcmInputConfig;
+  createdAt: number;
+}
+
+export interface QuickRecipe {
+  id: string;
+  title: string;
+  subtitle: string;
+  toolId: ToolId;
+  accent: "emerald" | "cyan" | "amber" | "violet" | "rose";
+  keywords: string[];
+  recommendedFor?: MediaKind[];
+  patch: Record<string, unknown>;
+  rawPcmPatch?: Partial<RawPcmInputConfig>;
+}

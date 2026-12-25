@@ -4,6 +4,7 @@ import {
   Loader2,
   Moon,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sun,
   Zap
@@ -17,6 +18,7 @@ interface TopBarProps {
   onPreloadEngine: () => void;
   onChangeEngineMode: (mode: EngineMode) => void;
   onResetEngine: () => void;
+  onOpenCommandPalette: () => void;
 }
 
 export function TopBar({
@@ -25,7 +27,8 @@ export function TopBar({
   onToggleTheme,
   onPreloadEngine,
   onChangeEngineMode,
-  onResetEngine
+  onResetEngine,
+  onOpenCommandPalette
 }: TopBarProps) {
   const statusColor =
     engine.status === "ready"
@@ -77,6 +80,20 @@ export function TopBar({
 
         {/* Engine Status & Controls */}
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Quick Command Palette Trigger */}
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            title="원하는 작업 빠르게 찾기 (Ctrl+K)"
+            className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-600 transition hover:border-emerald-500/50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-500/50 dark:hover:text-white sm:px-3"
+          >
+            <Search className="h-3.5 w-3.5 text-emerald-500" />
+            <span className="hidden md:inline">작업 검색...</span>
+            <kbd className="hidden rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono-code text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400 xl:inline">
+              Ctrl K
+            </kbd>
+          </button>
+
           {/* Compact Mobile Engine Status Pill */}
           <button
             type="button"

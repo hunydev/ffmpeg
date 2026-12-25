@@ -6,9 +6,11 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  History,
   Loader2,
   Square,
   Terminal,
+  Trash2,
   Wand2
 } from "lucide-react";
 import type { OutputArtifact } from "../../shared/types";
@@ -22,9 +24,11 @@ interface ResultPanelProps {
   logs: string[];
   error: string | null;
   artifacts: OutputArtifact[];
+  history: OutputArtifact[];
   onCancel: () => void;
   onContinueWithArtifact: (artifact: OutputArtifact) => void;
   onOpenCommandInCli: (command: string, outputName: string) => void;
+  onClearHistory: () => void;
 }
 
 export function ResultPanel({
@@ -34,13 +38,18 @@ export function ResultPanel({
   logs,
   error,
   artifacts,
+  history,
   onCancel,
   onContinueWithArtifact,
-  onOpenCommandInCli
+  onOpenCommandInCli,
+  onClearHistory
 }: ResultPanelProps) {
   const [showLogs, setShowLogs] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
 
-  if (!running && !error && artifacts.length === 0) {
+  const pastHistory = history.filter((h) => !artifacts.some((a) => a.id === h.id));
+
+  if (!running && !error && artifacts.length === 0 && pastHistory.length === 0) {
     return null;
   }
 
@@ -250,6 +259,74 @@ export function ResultPanel({
             <pre className="max-h-56 overflow-auto border-t border-slate-200 bg-slate-950 p-3 font-mono-code text-[11px] leading-relaxed text-slate-300 dark:border-slate-800">
               {logs.join("\n")}
             </pre>
+          )}
+        </div>
+      )}
+
+      {/* Session Job History */}
+      {pastHistory.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white/80 dark:border-slate-800 dark:bg-slate-900/50">
+          <div className="flex items-center justify-between px-3.5 py-2">
+            <button
+              type="button"
+              onClick={() => setShowHistory((v) => !v)}
+              className="flex flex-1 items-center gap-1.5 text-left text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+            >
+              <History className="h-3.5 w-3.5 text-cyan-500" />
+              <span>이전 작업 기록 ({pastHistory.length}건 · 세션 내 즉시 재다운로드)</span>
+              {showHistory ? (
+                <ChevronUp className="ml-1 h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="ml-1 h-3.5 w-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onClearHistory}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-400 hover:bg-rose-500/10 hover:text-rose-500"
+            >
+              <Trash2 className="h-3 w-3" />
+              비우기
+            </button>
+          </div>
+
+          {showHistory && (
+            <div className="divide-y divide-slate-200/70 border-t border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+              {pastHistory.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-mono-code font-semibold text-slate-800 dark:text-slate-100">
+                      {item.name}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {formatBytes(item.size)} · {(item.elapsedMs / 1000).toFixed(2)}초
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {item.kind !== "other" && item.kind !== "subtitle" && (
+                      <button
+                        type="button"
+                        onClick={() => onContinueWithArtifact(item)}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-emerald-500/50 hover:text-emerald-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                      >
+                        이어서 편집
+                      </button>
+                    )}
+                    <a
+                      href={item.url}
+                      download={item.name}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+                    >
+                      <Download className="h-3 w-3" />
+                      다운로드
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}

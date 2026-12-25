@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookmarkPlus,
   Check,
   Copy,
   Play,
+  RotateCcw,
   Sparkles,
-  Terminal
+  Star,
+  Terminal,
+  UploadCloud
 } from "lucide-react";
 import type {
   AudioExtractOptions,
@@ -21,14 +25,19 @@ import type {
   MergeOptions,
   MetadataEditOptions,
   OutputArtifact,
+  QuickRecipe,
   RawPcmInputConfig,
+  SavedPreset,
   SpeedOptions,
   SubtitleOptions,
   ToolId,
+  ToolUsageMap,
   TransformOptions,
   TrimOptions
 } from "../shared/types";
+import { CommandPaletteModal } from "./components/CommandPaletteModal";
 import { MediaDropzone } from "./components/MediaDropzone";
+import { QuickHubBar } from "./components/QuickHubBar";
 import { ResultPanel } from "./components/ResultPanel";
 import {
   CompressPanel,
@@ -101,6 +110,20 @@ import {
   DEFAULT_TRIM_OPTIONS,
   getToolById
 } from "./lib/toolsCatalog";
+import {
+  DEFAULT_PINNED_TOOLS,
+  clearToolUsage,
+  loadPinnedTools,
+  loadSavedPresets,
+  loadToolUsage,
+  movePinnedTool,
+  recordToolUsage,
+  savePinnedTools,
+  savePresetsList,
+  togglePinnedTool
+} from "./lib/userPrefs";
+
+const MAX_HISTORY_ITEMS = 8;
 
 export default function App() {
   const [theme, setTheme] = useState<"dark" | "light">(() => {
@@ -111,6 +134,16 @@ export default function App() {
   const [activeTool, setActiveTool] = useState<ToolId>("convert");
   const [files, setFiles] = useState<MediaFileItem[]>([]);
   const [playTime, setPlayTime] = useState(0);
+
+  // User convenience preferences (persisted in localStorage)
+  const [pinnedTools, setPinnedTools] = useState<ToolId[]>(() => loadPinnedTools());
+  const [toolUsage, setToolUsage] = useState<ToolUsageMap>(() => loadToolUsage());
+  const [savedPresets, setSavedPresets] = useState<SavedPreset[]>(() => loadSavedPresets());
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [presetPromptOpen, setPresetPromptOpen] = useState(false);
+  const [presetNameInput, setPresetNameInput] = useState("");
+  const [globalDragging, setGlobalDragging] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   // Secondary auxiliary files
   const [watermarkFile, setWatermarkFile] = useState<File | null>(null);
@@ -149,10 +182,19 @@ export default function App() {
   const [logs, setLogs] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [artifacts, setArtifacts] = useState<OutputArtifact[]>([]);
+  const [history, setHistory] = useState<OutputArtifact[]>([]);
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [generatingSample, setGeneratingSample] = useState(false);
 
   const expectedDurationRef = useRef<number>(0);
+  const toastTimerRef = useRef<number | null>(null);
+  const dragDepthRef = useRef(0);
+
+  const showToast = (message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  };
 
   // Sync theme to <html>
   useEffect(() => {
@@ -186,6 +228,7 @@ export default function App() {
   const toolDef = getToolById(activeTool);
   const primary = files[0] || null;
   const rawPcmAutoDetected = Boolean(primary && isRawPcmExtension(primary.ext));
+  const isCurrentToolPinned = pinnedTools.includes(activeTool);
 
   // Auto-toggle Raw PCM input when a .pcm/.raw/.l16/.ulaw/.alaw file is loaded
   useEffect(() => {
@@ -247,13 +290,27 @@ export default function App() {
       rawPcmInput.channels,
       rawPcmInput.sampleFormat
     );
-    setTrimOpts((prev) => ({ ...prev, startTime: 0, endTime: Number(Math.max(0.5, estDur).toFixed(1)) }));
-    setAudioStudioOpts((prev) => ({ ...prev, startTime: 0, endTime: Number(Math.max(0.5, estDur).toFixed(1)) }));
+    setTrimOpts((prev) => ({
+      ...prev,
+      startTime: 0,
+      endTime: Number(Math.max(0.5, estDur).toFixed(1))
+    }));
+    setAudioStudioOpts((prev) => ({
+      ...prev,
+      startTime: 0,
+      endTime: Number(Math.max(0.5, estDur).toFixed(1))
+    }));
 
     return () => {
       cancelled = true;
     };
-  }, [primary?.id, rawPcmInput.enabled, rawPcmInput.sampleFormat, rawPcmInput.sampleRate, rawPcmInput.channels]);
+  }, [
+    primary?.id,
+    rawPcmInput.enabled,
+    rawPcmInput.sampleFormat,
+    rawPcmInput.sampleRate,
+    rawPcmInput.channels
+  ]);
 
   // Sync range defaults when primary file changes
   useEffect(() => {
@@ -292,7 +349,6 @@ export default function App() {
       });
     }
 
-    // Automatically align merge output type when audio files are added
     if (items.every((i) => i.kind === "audio")) {
       setMergeOpts((prev) => ({ ...prev, outputType: "audio" }));
       if (activeTool === "convert") {
@@ -305,6 +361,306 @@ export default function App() {
       } else if (activeTool === "convert") {
         setConvertOpts((prev) => ({ ...prev, targetFormat: "webp" }));
       }
+    }
+  };
+
+  // Global keyboard shortcuts (Ctrl+K palette, Ctrl+Enter execute) & Clipboard paste (Ctrl+V)
+  const executeRef = useRef<() => void>(() => {});
+  const addFilesRef = useRef<(f: File[]) => void>(() => {});
+  addFilesRef.current = (f) => {
+    handleAddFiles(f).then(() => showToast(`클립보드에서 ${f[0].name} 파일을 불러왔습니다`));
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        if (!running && (activeTool === "cli" || files.length > 0)) {
+          e.preventDefault();
+          executeRef.current();
+        }
+      }
+    };
+
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const pastedFiles = Array.from(e.clipboardData?.files || []);
+      if (pastedFiles.length > 0) {
+        e.preventDefault();
+        addFilesRef.current(pastedFiles);
+      }
+    };
+
+    const onDragEnter = (e: DragEvent) => {
+      if (!e.dataTransfer?.types?.includes("Files")) return;
+      dragDepthRef.current += 1;
+      setGlobalDragging(true);
+    };
+    const onDragLeave = (e: DragEvent) => {
+      if (!e.dataTransfer?.types?.includes("Files")) return;
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setGlobalDragging(false);
+    };
+    const onDragOver = (e: DragEvent) => {
+      if (e.dataTransfer?.types?.includes("Files")) e.preventDefault();
+    };
+    const onDrop = (e: DragEvent) => {
+      dragDepthRef.current = 0;
+      setGlobalDragging(false);
+      if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+        e.preventDefault();
+        addFilesRef.current(Array.from(e.dataTransfer.files));
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("paste", onPaste);
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, [running, activeTool, files.length]);
+
+  // Favorites & Usage management
+  const handleTogglePin = (id: ToolId) => {
+    setPinnedTools((prev) => {
+      const next = togglePinnedTool(prev, id);
+      savePinnedTools(next);
+      const added = next.includes(id);
+      showToast(
+        added
+          ? `'${getToolById(id).shortTitle}' 도구를 즐겨찾기에 고정했습니다`
+          : `'${getToolById(id).shortTitle}' 즐겨찾기를 해제했습니다`
+      );
+      return next;
+    });
+  };
+
+  const handleMovePin = (id: ToolId, dir: -1 | 1) => {
+    setPinnedTools((prev) => {
+      const next = movePinnedTool(prev, id, dir);
+      savePinnedTools(next);
+      return next;
+    });
+  };
+
+  const handleResetPins = () => {
+    const next = [...DEFAULT_PINNED_TOOLS];
+    setPinnedTools(next);
+    savePinnedTools(next);
+    showToast("기본 추천 즐겨찾기 목록으로 복원했습니다");
+  };
+
+  const handleClearUsage = () => {
+    setToolUsage(clearToolUsage());
+    showToast("자주 쓴 도구 사용 기록을 초기화했습니다");
+  };
+
+  // Current tool options snapshot / apply / reset
+  const getCurrentToolOptions = (id: ToolId): unknown => {
+    switch (id) {
+      case "convert":
+        return convertOpts;
+      case "compress":
+        return compressOpts;
+      case "gif":
+        return gifOpts;
+      case "trim":
+        return trimOpts;
+      case "transform":
+        return transformOpts;
+      case "speed":
+        return speedOpts;
+      case "filters":
+        return filterOpts;
+      case "merge":
+        return mergeOpts;
+      case "subtitles":
+        return subtitleOpts;
+      case "audio-extract":
+        return audioExtractOpts;
+      case "audio-studio":
+        return audioStudioOpts;
+      case "frames":
+        return framesOpts;
+      case "inspect":
+        return metaOpts;
+      case "cli":
+        return { cliCommand, cliOutputName };
+    }
+  };
+
+  const applyOptionsPatch = (id: ToolId, patch: Record<string, unknown>) => {
+    switch (id) {
+      case "convert":
+        setConvertOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "compress":
+        setCompressOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "gif":
+        setGifOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "trim":
+        setTrimOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "transform":
+        setTransformOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "speed":
+        setSpeedOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "filters":
+        setFilterOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "merge":
+        setMergeOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "subtitles":
+        setSubtitleOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "audio-extract":
+        setAudioExtractOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "audio-studio":
+        setAudioStudioOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "frames":
+        setFramesOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "inspect":
+        setMetaOpts((prev) => ({ ...prev, ...patch }));
+        break;
+      case "cli":
+        if (typeof patch.cliCommand === "string") setCliCommand(patch.cliCommand);
+        if (typeof patch.cliOutputName === "string") setCliOutputName(patch.cliOutputName);
+        break;
+    }
+  };
+
+  const handleResetCurrentToolOptions = () => {
+    switch (activeTool) {
+      case "convert":
+        setConvertOpts(DEFAULT_CONVERT_OPTIONS);
+        break;
+      case "compress":
+        setCompressOpts(DEFAULT_COMPRESS_OPTIONS);
+        break;
+      case "gif":
+        setGifOpts(DEFAULT_GIF_OPTIONS);
+        break;
+      case "trim":
+        setTrimOpts({ ...DEFAULT_TRIM_OPTIONS, endTime: primary?.duration || 10 });
+        break;
+      case "transform":
+        setTransformOpts(DEFAULT_TRANSFORM_OPTIONS);
+        break;
+      case "speed":
+        setSpeedOpts(DEFAULT_SPEED_OPTIONS);
+        break;
+      case "filters":
+        setFilterOpts(DEFAULT_FILTER_OPTIONS);
+        setWatermarkFile(null);
+        break;
+      case "merge":
+        setMergeOpts(DEFAULT_MERGE_OPTIONS);
+        break;
+      case "subtitles":
+        setSubtitleOpts(DEFAULT_SUBTITLE_OPTIONS);
+        setSubtitleFile(null);
+        break;
+      case "audio-extract":
+        setAudioExtractOpts(DEFAULT_AUDIO_EXTRACT_OPTIONS);
+        setBgmFile(null);
+        break;
+      case "audio-studio":
+        setAudioStudioOpts(DEFAULT_AUDIO_STUDIO_OPTIONS);
+        break;
+      case "frames":
+        setFramesOpts(DEFAULT_FRAMES_OPTIONS);
+        setBgmFile(null);
+        break;
+      case "inspect":
+        setMetaOpts(DEFAULT_METADATA_EDIT_OPTIONS);
+        break;
+      case "cli":
+        setCliCommand("");
+        setCliOutputName("output.mp4");
+        break;
+    }
+    showToast(`'${toolDef.shortTitle}' 옵션을 기본값으로 되돌렸습니다`);
+  };
+
+  const handleApplyRecipe = (recipe: QuickRecipe) => {
+    setActiveTool(recipe.toolId);
+    applyOptionsPatch(recipe.toolId, recipe.patch);
+    if (recipe.rawPcmPatch) {
+      setRawPcmInput((prev) => ({ ...prev, ...recipe.rawPcmPatch }));
+    }
+    showToast(`'${recipe.title}' 추천 설정을 적용했습니다`);
+  };
+
+  const handleSaveCurrentPreset = () => {
+    const trimmed = presetNameInput.trim();
+    if (!trimmed) return;
+    const newPreset: SavedPreset = {
+      id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: trimmed,
+      toolId: activeTool,
+      options: getCurrentToolOptions(activeTool),
+      rawPcm: rawPcmInput.enabled ? { ...rawPcmInput } : undefined,
+      createdAt: Date.now()
+    };
+    const next = [newPreset, ...savedPresets].slice(0, 24);
+    setSavedPresets(next);
+    savePresetsList(next);
+    setPresetPromptOpen(false);
+    setPresetNameInput("");
+    showToast(`'${trimmed}' 프리셋을 저장했습니다`);
+  };
+
+  const handleApplyPreset = (preset: SavedPreset) => {
+    setActiveTool(preset.toolId);
+    if (preset.options && typeof preset.options === "object") {
+      applyOptionsPatch(preset.toolId, preset.options as Record<string, unknown>);
+    }
+    if (preset.rawPcm) {
+      setRawPcmInput(preset.rawPcm);
+    }
+    showToast(`'${preset.name}' 내 프리셋을 불러왔습니다`);
+  };
+
+  const handleDeletePreset = (id: string) => {
+    const next = savedPresets.filter((p) => p.id !== id);
+    setSavedPresets(next);
+    savePresetsList(next);
+    showToast("저장된 프리셋을 삭제했습니다");
+  };
+
+  const handleSelectTool = (nextId: ToolId) => {
+    setActiveTool(nextId);
+    setPresetPromptOpen(false);
+    if (nextId === "cli" && !cliCommand.trim() && primary) {
+      setCliCommand(`-i "${primary.name}" -c:v libx264 -preset veryfast -crf 23 -y output.mp4`);
+      setCliOutputName("output.mp4");
     }
   };
 
@@ -340,6 +696,7 @@ export default function App() {
     try {
       const file = await generateSampleVideoViaFfmpeg();
       await handleAddFiles([file]);
+      showToast("4초 테스트 영상(MP4)을 생성해 불러왔습니다");
     } catch (err) {
       setError(err instanceof Error ? err.message : "샘플 영상 생성 실패");
     } finally {
@@ -356,6 +713,7 @@ export default function App() {
       if (activeTool === "gif" || activeTool === "compress" || activeTool === "speed") {
         setActiveTool("audio-studio");
       }
+      showToast("5초 테스트 오디오(WAV)를 불러왔습니다");
     } finally {
       setGeneratingSample(false);
     }
@@ -464,7 +822,7 @@ export default function App() {
     try {
       const report = await ffmpegEngine.probeFile(primary.file);
       setProbe(report);
-      // Enrich file metadata with real probed values!
+      setToolUsage((prev) => recordToolUsage(prev, "inspect"));
       setFiles((prev) =>
         prev.map((f) =>
           f.id === primary.id
@@ -486,6 +844,19 @@ export default function App() {
     }
   };
 
+  const pushResultsAndRecordUsage = (results: OutputArtifact[]) => {
+    setArtifacts(results);
+    setHistory((prev) => {
+      const merged = [...results, ...prev];
+      const kept = merged.slice(0, MAX_HISTORY_ITEMS);
+      const dropped = merged.slice(MAX_HISTORY_ITEMS);
+      dropped.forEach((d) => URL.revokeObjectURL(d.url));
+      return kept;
+    });
+    setToolUsage((prev) => recordToolUsage(prev, activeTool));
+    showToast(`작업이 완료되었습니다 (${results[0]?.name || `${results.length}개`})`);
+  };
+
   const handleExecute = async () => {
     if (activeTool !== "cli" && files.length === 0) {
       setError("먼저 처리할 미디어 파일을 올려주세요.");
@@ -496,13 +867,11 @@ export default function App() {
     setProgress(0.02);
     setLogs([]);
     setError(null);
-    artifacts.forEach((a) => URL.revokeObjectURL(a.url));
     setArtifacts([]);
 
     try {
       const results: OutputArtifact[] = [];
 
-      // Batch-capable single-input tools: convert, compress, audio-extract (extract/mute)
       const isBatchSingle =
         files.length > 1 &&
         (activeTool === "convert" ||
@@ -532,11 +901,10 @@ export default function App() {
           results.push(out);
         }
         setProgress(1);
-        setArtifacts(results);
+        pushResultsAndRecordUsage(results);
         return;
       }
 
-      // Single / Multi-input specialized flows
       if (activeTool === "cli") {
         const parsedArgs = parseShellArgs(cliCommand);
         if (parsedArgs.length === 0) {
@@ -594,7 +962,6 @@ export default function App() {
           lines.push(`file 'slide_${i}.${imageFiles[i].ext || "png"}'`);
           lines.push(`duration ${framesOpts.slideDurationSec}`);
         }
-        // FFmpeg concat demuxer quirk: repeat last file entry so its duration is respected
         const last = imageFiles[imageFiles.length - 1];
         lines.push(`file 'slide_${imageFiles.length - 1}.${last.ext || "png"}'`);
 
@@ -607,7 +974,6 @@ export default function App() {
         });
         results.push(out);
       } else {
-        // Single primary file tools
         const item = primary!;
         const vfsIn = `input.${item.ext || "mp4"}`;
         const inputs: Array<{ vfsName: string; data: File | Uint8Array }> = [
@@ -622,7 +988,8 @@ export default function App() {
         } else if (activeTool === "compress") {
           built = buildCompressCommand(vfsIn, item, compressOpts);
         } else if (activeTool === "gif") {
-          if (gifOpts.useRange) expectedDurationRef.current = Math.max(1, gifOpts.endTime - gifOpts.startTime);
+          if (gifOpts.useRange)
+            expectedDurationRef.current = Math.max(1, gifOpts.endTime - gifOpts.startTime);
           built = buildGifCommand(vfsIn, item, gifOpts);
         } else if (activeTool === "trim") {
           expectedDurationRef.current = Math.max(1, trimOpts.endTime - trimOpts.startTime);
@@ -695,13 +1062,15 @@ export default function App() {
       }
 
       setProgress(1);
-      setArtifacts(results);
+      pushResultsAndRecordUsage(results);
     } catch (err) {
       setError(err instanceof Error ? err.message : "작업 중 오류가 발생했습니다.");
     } finally {
       setRunning(false);
     }
   };
+
+  executeRef.current = handleExecute;
 
   const handleCancelJob = () => {
     ffmpegEngine.reset();
@@ -716,6 +1085,16 @@ export default function App() {
     files.forEach((f) => URL.revokeObjectURL(f.objectUrl));
     setFiles([item]);
     window.scrollTo({ top: 0, behavior: "smooth" });
+    showToast(`'${art.name}' 파일을 다음 작업의 입력으로 불러왔습니다`);
+  };
+
+  const handleClearHistory = () => {
+    const activeIds = new Set(artifacts.map((a) => a.id));
+    history.forEach((h) => {
+      if (!activeIds.has(h.id)) URL.revokeObjectURL(h.url);
+    });
+    setHistory((prev) => prev.filter((h) => activeIds.has(h.id)));
+    showToast("이전 작업 기록을 비웠습니다");
   };
 
   const handleOpenInCli = (cmd: string, outName: string) => {
@@ -730,6 +1109,7 @@ export default function App() {
     if (!previewCliText) return;
     navigator.clipboard.writeText(previewCliText).then(() => {
       setCopiedCmd(true);
+      showToast("FFmpeg 명령어를 클립보드에 복사했습니다");
       window.setTimeout(() => setCopiedCmd(false), 1800);
     });
   };
@@ -748,7 +1128,7 @@ export default function App() {
           : `${toolDef.shortTitle} 실행`;
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="flex min-h-screen flex-col">
       <TopBar
         engine={engine}
         theme={theme}
@@ -760,46 +1140,158 @@ export default function App() {
           ffmpegEngine.setPreferredMode(mode).catch(() => {});
         }}
         onResetEngine={() => ffmpegEngine.reset()}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
       />
 
       {/* Ambient gradient glow */}
       <div className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[360px] bg-gradient-to-b from-emerald-500/[0.08] via-cyan-500/[0.04] to-transparent dark:from-emerald-500/[0.09] dark:via-cyan-500/[0.03]" />
 
+      {/* Fullscreen Global Drag & Drop Overlay */}
+      {globalDragging && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-6 backdrop-blur-sm">
+          <div className="flex flex-col items-center rounded-3xl border-2 border-dashed border-emerald-400 bg-slate-900/90 px-10 py-10 text-center shadow-2xl">
+            <UploadCloud className="mb-3 h-12 w-12 text-emerald-400" />
+            <div className="font-display text-lg font-bold text-white">
+              여기에 파일을 놓아 바로 작업 시작
+            </div>
+            <p className="mt-1 text-xs text-slate-300">
+              영상 · 오디오 · Raw PCM · 이미지 · 자막 모두 브라우저 로컬에서 안전하게 처리됩니다
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Command Palette (Ctrl+K) */}
+      <CommandPaletteModal
+        open={paletteOpen}
+        pinnedTools={pinnedTools}
+        savedPresets={savedPresets}
+        onClose={() => setPaletteOpen(false)}
+        onSelectTool={handleSelectTool}
+        onApplyRecipe={handleApplyRecipe}
+        onApplyPreset={handleApplyPreset}
+      />
+
       <main className="mx-auto flex w-full max-w-[1520px] flex-1 flex-col gap-4 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:flex-row">
         <ToolSidebar
           activeTool={activeTool}
-          onSelectTool={(nextId) => {
-            setActiveTool(nextId);
-            if (nextId === "cli" && !cliCommand.trim() && primary) {
-              setCliCommand(`-i "${primary.name}" -c:v libx264 -preset veryfast -crf 23 -y output.mp4`);
-              setCliOutputName("output.mp4");
-            }
-          }}
+          pinnedTools={pinnedTools}
+          toolUsage={toolUsage}
+          onSelectTool={handleSelectTool}
+          onTogglePin={handleTogglePin}
+          onMovePin={handleMovePin}
+          onResetPins={handleResetPins}
         />
 
         <div className="min-w-0 flex-1 space-y-4 sm:space-y-5">
-          {/* Active Tool Hero Header */}
-          <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-sm sm:p-5 dark:border-slate-800/90 dark:bg-slate-900/60">
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-500 text-white shadow-lg shadow-emerald-500/20">
-                {getToolIcon(activeTool, "h-5 w-5")}
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white sm:text-xl">
-                    {toolDef.title}
-                  </h2>
-                  {toolDef.badge && (
-                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                      {toolDef.badge}
-                    </span>
-                  )}
+          {/* Recommended Quick Workflows, Frequent Tools & Saved Presets Hub */}
+          <QuickHubBar
+            primaryFile={primary}
+            activeTool={activeTool}
+            pinnedTools={pinnedTools}
+            toolUsage={toolUsage}
+            savedPresets={savedPresets}
+            onApplyRecipe={handleApplyRecipe}
+            onSelectTool={handleSelectTool}
+            onTogglePin={handleTogglePin}
+            onApplyPreset={handleApplyPreset}
+            onDeletePreset={handleDeletePreset}
+            onClearUsage={handleClearUsage}
+          />
+
+          {/* Active Tool Hero Header + Favorite / Save Preset / Reset Controls */}
+          <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-sm sm:p-5 dark:border-slate-800/90 dark:bg-slate-900/60">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-500 text-white shadow-lg shadow-emerald-500/20">
+                  {getToolIcon(activeTool, "h-5 w-5")}
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400 sm:text-sm">
-                  {toolDef.description}
-                </p>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white sm:text-xl">
+                      {toolDef.title}
+                    </h2>
+                    {toolDef.badge && (
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                        {toolDef.badge}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400 sm:text-sm">
+                    {toolDef.description}
+                  </p>
+                </div>
+              </div>
+
+              {/* Tool Convenience Actions */}
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleTogglePin(activeTool)}
+                  className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+                    isCurrentToolPinned
+                      ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                      : "border-slate-200 bg-slate-50 text-slate-600 hover:border-amber-400/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  }`}
+                >
+                  <Star className={`h-3.5 w-3.5 ${isCurrentToolPinned ? "fill-amber-400 text-amber-400" : ""}`} />
+                  <span>{isCurrentToolPinned ? "즐겨찾기됨" : "즐겨찾기"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPresetPromptOpen((v) => !v);
+                    setPresetNameInput(`${toolDef.shortTitle} 내 설정`);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-cyan-500/50 hover:text-cyan-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-cyan-300"
+                >
+                  <BookmarkPlus className="h-3.5 w-3.5 text-cyan-500" />
+                  <span>프리셋 저장</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResetCurrentToolOptions}
+                  title="현재 도구 옵션을 기본값으로 되돌리기"
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-500 transition hover:border-slate-300 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">초기화</span>
+                </button>
               </div>
             </div>
+
+            {/* Inline Save Preset Form */}
+            {presetPromptOpen && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/[0.06] p-3">
+                <input
+                  type="text"
+                  value={presetNameInput}
+                  onChange={(e) => setPresetNameInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleSaveCurrentPreset();
+                    if (e.key === "Escape") setPresetPromptOpen(false);
+                  }}
+                  placeholder="프리셋 이름 (예: 블로그용 720p WebM)"
+                  className="min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveCurrentPreset}
+                  className="rounded-lg bg-cyan-500 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-cyan-400"
+                >
+                  저장
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPresetPromptOpen(false)}
+                  className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                >
+                  취소
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Unified Dropzone + Preview Player */}
@@ -815,12 +1307,12 @@ export default function App() {
             onMoveFile={handleMoveFile}
             onGenerateSampleVideo={handleGenerateSampleVideo}
             onGenerateSampleAudio={handleGenerateSampleAudio}
-            onSelectTool={setActiveTool}
+            onSelectTool={handleSelectTool}
             onPlayTimeChange={setPlayTime}
           />
 
           {/* Tool Options Card */}
-          <section className="rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm dark:border-slate-800/90 dark:bg-slate-900/60">
+          <section className="rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-sm sm:p-5 dark:border-slate-800/90 dark:bg-slate-900/60">
             {activeTool === "convert" && (
               <ConvertPanel
                 options={convertOpts}
@@ -933,7 +1425,7 @@ export default function App() {
                 <div className="text-xs text-slate-500 dark:text-slate-400">
                   {previewCommand ? (
                     <span className="inline-flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
                       <span>{previewCommand.summary}</span>
                     </span>
                   ) : (
@@ -948,11 +1440,14 @@ export default function App() {
                   className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
                 >
                   <Play className="h-4 w-4 fill-current" />
-                  {running ? "처리 중..." : primaryActionLabel}
+                  <span>{running ? "처리 중..." : primaryActionLabel}</span>
+                  <kbd className="hidden rounded bg-black/20 px-1.5 py-0.5 font-mono-code text-[10px] font-medium text-white/90 md:inline">
+                    Ctrl ↵
+                  </kbd>
                 </button>
               </div>
 
-              {/* Transparent FFmpeg command preview for learning & pro handoff */}
+              {/* Transparent FFmpeg command preview */}
               {previewCommand && (
                 <div className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-950 px-3 py-2 text-[11px] dark:border-slate-800">
                   <Terminal className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
@@ -986,7 +1481,7 @@ export default function App() {
             </div>
           </section>
 
-          {/* Progress, Logs & Output Results */}
+          {/* Progress, Logs, Output Results & Session History */}
           <ResultPanel
             running={running}
             progress={progress}
@@ -994,12 +1489,24 @@ export default function App() {
             logs={logs}
             error={error}
             artifacts={artifacts}
+            history={history}
             onCancel={handleCancelJob}
             onContinueWithArtifact={handleContinueWithArtifact}
             onOpenCommandInCli={handleOpenInCli}
+            onClearHistory={handleClearHistory}
           />
         </div>
       </main>
+
+      {/* Non-intrusive Toast Feedback */}
+      {toast && (
+        <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 px-4">
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-slate-900/95 px-4 py-2 text-xs font-semibold text-emerald-200 shadow-xl backdrop-blur-md">
+            <Check className="h-3.5 w-3.5 text-emerald-400" />
+            <span>{toast}</span>
+          </div>
+        </div>
+      )}
 
       <footer className="mt-8 border-t border-slate-200/80 py-5 text-center text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
         <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4">
@@ -1009,7 +1516,7 @@ export default function App() {
           <span>·</span>
           <span>Powered by FFmpeg.wasm &amp; Cloudflare Workers</span>
           <span>·</span>
-          <span>100% 브라우저 로컬 처리 (개인정보 및 미디어 파일 외부 전송 없음)</span>
+          <span>Ctrl+K 빠른 작업 검색 · Ctrl+V 클립보드 붙여넣기 · 100% 브라우저 로컬 처리</span>
           <span>·</span>
           <a
             href="https://huny.dev"
