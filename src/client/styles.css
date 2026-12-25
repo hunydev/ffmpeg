@@ -19,10 +19,42 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
   }
 
   body {
     @apply bg-slate-50 text-slate-900 dark:bg-[#070b14] dark:text-slate-100;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  input[type="range"].studio-slider {
+    height: 8px;
+  }
+  input[type="range"].studio-slider::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+  }
+  input[type="range"].studio-slider::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
   }
 }
 

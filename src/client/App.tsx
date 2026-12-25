@@ -765,12 +765,21 @@ export default function App() {
       {/* Ambient gradient glow */}
       <div className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[360px] bg-gradient-to-b from-emerald-500/[0.08] via-cyan-500/[0.04] to-transparent dark:from-emerald-500/[0.09] dark:via-cyan-500/[0.03]" />
 
-      <main className="mx-auto flex w-full max-w-[1520px] flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:flex-row">
-        <ToolSidebar activeTool={activeTool} onSelectTool={setActiveTool} />
+      <main className="mx-auto flex w-full max-w-[1520px] flex-1 flex-col gap-4 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:flex-row">
+        <ToolSidebar
+          activeTool={activeTool}
+          onSelectTool={(nextId) => {
+            setActiveTool(nextId);
+            if (nextId === "cli" && !cliCommand.trim() && primary) {
+              setCliCommand(`-i "${primary.name}" -c:v libx264 -preset veryfast -crf 23 -y output.mp4`);
+              setCliOutputName("output.mp4");
+            }
+          }}
+        />
 
-        <div className="min-w-0 flex-1 space-y-5">
+        <div className="min-w-0 flex-1 space-y-4 sm:space-y-5">
           {/* Active Tool Hero Header */}
-          <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm dark:border-slate-800/90 dark:bg-slate-900/60">
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-sm sm:p-5 dark:border-slate-800/90 dark:bg-slate-900/60">
             <div className="flex items-start gap-3.5">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-500 text-white shadow-lg shadow-emerald-500/20">
                 {getToolIcon(activeTool, "h-5 w-5")}
@@ -838,6 +847,9 @@ export default function App() {
                 options={trimOpts}
                 source={primary}
                 currentPlayTime={playTime}
+                rawPcm={rawPcmInput}
+                rawPcmAutoDetected={rawPcmAutoDetected}
+                onChangeRawPcm={setRawPcmInput}
                 onChange={setTrimOpts}
               />
             )}
@@ -933,7 +945,7 @@ export default function App() {
                   type="button"
                   disabled={running || (activeTool !== "cli" && files.length === 0)}
                   onClick={handleExecute}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   {running ? "처리 중..." : primaryActionLabel}

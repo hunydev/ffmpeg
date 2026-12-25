@@ -1,0 +1,22 @@
+{
+  "name": "ffmpeg.huny.dev — 브라우저 FFmpeg 미디어 스튜디오",
+  "short_name": "FFmpeg Studio",
+  "description": "FFmpeg 설치 없이 브라우저 안에서 100% 로컬로 영상·오디오·이미지·Raw PCM을 변환하고 편집하는 올인원 스튜디오",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b14",
+  "theme_color": "#070b14",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

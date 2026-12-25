@@ -97,7 +97,7 @@ export function ConvertPanel({
 
       {/* Format Group Tabs */}
       <div>
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
             출력 포맷 선택
           </label>
@@ -409,19 +409,19 @@ export function CompressPanel({
 
   return (
     <div className="space-y-4">
-      <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs dark:border-slate-800 dark:bg-slate-950">
+      <div className="grid w-full grid-cols-3 rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs sm:inline-flex sm:w-auto dark:border-slate-800 dark:bg-slate-950">
         {(
           [
             ["preset", "원클릭 프리셋"],
-            ["target-mb", "목표 용량(MB) 지정"],
-            ["crf", "세부 화질(CRF) 직접 설정"]
+            ["target-mb", "목표 용량(MB)"],
+            ["crf", "세부 화질(CRF)"]
           ] as const
         ).map(([m, label]) => (
           <button
             key={m}
             type="button"
             onClick={() => onChange({ ...options, mode: m })}
-            className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+            className={`rounded-lg px-2 py-1.5 text-center font-semibold transition sm:px-3 ${
               options.mode === m
                 ? "bg-white text-emerald-600 shadow-xs dark:bg-slate-800 dark:text-emerald-300"
                 : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
@@ -704,15 +704,30 @@ export function TrimPanel({
   options,
   source,
   currentPlayTime,
+  rawPcm,
+  rawPcmAutoDetected,
+  onChangeRawPcm,
   onChange
 }: {
   options: TrimOptions;
   source: MediaFileItem | null;
   currentPlayTime: number;
+  rawPcm: RawPcmInputConfig;
+  rawPcmAutoDetected: boolean;
+  onChangeRawPcm: (next: RawPcmInputConfig) => void;
   onChange: (next: TrimOptions) => void;
 }) {
   return (
     <div className="space-y-4">
+      {(rawPcmAutoDetected || rawPcm.enabled) && (
+        <RawPcmSettings
+          config={rawPcm}
+          fileSize={source?.size}
+          autoDetected={rawPcmAutoDetected}
+          onChange={onChangeRawPcm}
+        />
+      )}
+
       <TimeRangePicker
         duration={source?.duration || 30}
         startTime={options.startTime}

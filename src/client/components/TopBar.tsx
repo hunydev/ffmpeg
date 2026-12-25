@@ -76,7 +76,36 @@ export function TopBar({
         </div>
 
         {/* Engine Status & Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Compact Mobile Engine Status Pill */}
+          <button
+            type="button"
+            onClick={() => {
+              if (engine.status === "idle") {
+                onPreloadEngine();
+              } else if (engine.status === "ready" && engine.crossOriginIsolated) {
+                onChangeEngineMode(engine.mode === "mt" ? "st" : "mt");
+              } else if (engine.status === "error") {
+                onResetEngine();
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200 lg:hidden"
+            title="FFmpeg WASM 엔진 상태"
+          >
+            <span className={`h-2 w-2 rounded-full ${statusColor}`} />
+            <span>
+              {engine.status === "loading"
+                ? `${Math.round(engine.loadProgress * 100)}%`
+                : engine.status === "running"
+                  ? "처리중"
+                  : engine.status === "ready"
+                    ? engine.mode === "mt"
+                      ? "MT 준비"
+                      : "ST 준비"
+                    : "WASM"}
+            </span>
+          </button>
+
           <div className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-slate-100/80 px-3 py-1.5 text-xs dark:border-slate-800 dark:bg-slate-900/80 lg:flex">
             <span className={`h-2 w-2 rounded-full ${statusColor}`} />
             <span className="font-medium text-slate-700 dark:text-slate-200">{statusText}</span>

@@ -164,7 +164,7 @@ export function RawPcmSettings({
                       onChange({ ...config, sampleRate: Number(e.target.value) });
                     }
                   }}
-                  className="w-28 rounded-xl border border-slate-200 bg-white px-2 py-2 font-mono-code text-xs dark:border-slate-700 dark:bg-slate-900"
+                  className="w-24 shrink-0 rounded-xl border border-slate-200 bg-white px-2 py-2 font-mono-code text-xs sm:w-28 dark:border-slate-700 dark:bg-slate-900"
                 >
                   <option value="8000">8,000</option>
                   <option value="16000">16,000</option>

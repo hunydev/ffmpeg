@@ -105,39 +105,41 @@ export function MediaDropzone({
           </h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{acceptHint}</p>
 
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          <div className="mt-5 flex w-full flex-col items-stretch justify-center gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 transition hover:brightness-110 active:scale-[0.99]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 transition hover:brightness-110 active:scale-[0.99]"
             >
               <Plus className="h-4 w-4" />
               파일 선택하기
             </button>
 
-            <button
-              type="button"
-              disabled={generatingSample}
-              onClick={onGenerateSampleVideo}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-500/50 hover:text-emerald-700 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:text-emerald-300"
-            >
-              {generatingSample ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-500" />
-              ) : (
-                <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
-              )}
-              샘플 영상(4초 MP4)으로 바로 체험
-            </button>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+              <button
+                type="button"
+                disabled={generatingSample}
+                onClick={onGenerateSampleVideo}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-emerald-500/50 hover:text-emerald-700 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:text-emerald-300"
+              >
+                {generatingSample ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-500" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                )}
+                <span className="truncate">샘플 영상 체험</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={generatingSample}
-              onClick={onGenerateSampleAudio}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-cyan-500/50 hover:text-cyan-700 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:text-cyan-300"
-            >
-              <AudioLines className="h-3.5 w-3.5 text-cyan-500" />
-              샘플 오디오(5초 WAV) 체험
-            </button>
+              <button
+                type="button"
+                disabled={generatingSample}
+                onClick={onGenerateSampleAudio}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-cyan-500/50 hover:text-cyan-700 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:text-cyan-300"
+              >
+                <AudioLines className="h-3.5 w-3.5 shrink-0 text-cyan-500" />
+                <span className="truncate">샘플 오디오 체험</span>
+              </button>
+            </div>
           </div>
 
           <p className="mt-4 text-[11px] text-slate-400 dark:text-slate-500">
@@ -250,8 +252,9 @@ export function MediaDropzone({
             key={primary.objectUrl}
             src={primary.objectUrl}
             controls
+            playsInline
             onTimeUpdate={(e) => onPlayTimeChange(e.currentTarget.currentTime)}
-            className="mx-auto max-h-[300px] w-full object-contain"
+            className="mx-auto max-h-[240px] w-full object-contain sm:max-h-[300px]"
           />
         ) : primary.kind === "audio" || rawPcmEnabled ? (
           <div className="flex flex-col items-center justify-center gap-3 bg-gradient-to-r from-slate-900 via-emerald-950/40 to-slate-900 p-6">

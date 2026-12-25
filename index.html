@@ -2,38 +2,66 @@
 <html lang="ko" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>ffmpeg.huny.dev — 브라우저에서 바로 쓰는 올인원 FFmpeg 미디어 스튜디오</title>
     <meta
       name="description"
-      content="FFmpeg 설치 없이 브라우저 안에서 100% 로컬로 영상·오디오·이미지 변환, 용량 압축, GIF 움짤 제작, 자르기, 크롭·회전, 배속·역재생, 색감 필터·워터마크, 병합, 자막, 오디오 편집, 프레임 추출까지 한 번에 처리하는 FFmpeg WebAssembly 스튜디오입니다."
+      content="FFmpeg 설치 없이 브라우저 안에서 100% 로컬로 영상·오디오·Raw PCM·이미지 변환, 용량 압축, GIF 움짤 제작, 자르기, 크롭·회전, 배속·역재생, 색감 필터·한글 워터마크, 병합, 자막, 오디오 마스터링, 프레임 추출까지 한 번에 처리하는 FFmpeg.wasm 스튜디오입니다."
     />
-    <meta name="theme-color" content="#0f172a" />
-    <meta property="og:title" content="ffmpeg.huny.dev — All-in-One Browser FFmpeg Studio" />
     <meta
-      property="og:description"
-      content="설치 없이, 서버 업로드 없이 브라우저 안에서 바로 실행하는 FFmpeg.wasm 종합 영상·오디오 편집 스튜디오"
+      name="keywords"
+      content="FFmpeg, FFmpeg wasm, 브라우저 동영상 변환, 영상 압축, GIF 만들기, Raw PCM 변환, MP4 MP3 변환, 동영상 자르기, 오디오 편집, huny.dev"
     />
+    <meta name="author" content="HunyDev" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#070b14" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="FFmpeg Studio" />
+
+    <!-- Open Graph -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://ffmpeg.huny.dev" />
+    <meta property="og:url" content="https://ffmpeg.huny.dev/" />
     <meta property="og:site_name" content="ffmpeg.huny.dev" />
     <meta property="og:locale" content="ko_KR" />
+    <meta property="og:title" content="ffmpeg.huny.dev — 브라우저에서 바로 쓰는 올인원 FFmpeg 미디어 스튜디오" />
     <meta
-      property="og:image"
-      content="https://og.huny.dev/api/og?title=ffmpeg.huny.dev&subtitle=All-in-One%20Browser%20FFmpeg.wasm%20Media%20Studio&theme=dark"
+      property="og:description"
+      content="설치 없이, 서버 업로드 없이 브라우저 안에서 100% 로컬로 실행하는 FFmpeg.wasm 종합 영상·오디오·Raw PCM 편집 스튜디오"
     />
+    <meta property="og:image" content="https://ffmpeg.huny.dev/og-image.png" />
+    <meta property="og:image:secure_url" content="https://ffmpeg.huny.dev/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="ffmpeg.huny.dev — 설치 없이 브라우저에서 바로 쓰는 올인원 FFmpeg 미디어 스튜디오"
+    />
+
+    <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="ffmpeg.huny.dev — All-in-One Browser FFmpeg Studio" />
+    <meta name="twitter:url" content="https://ffmpeg.huny.dev/" />
+    <meta name="twitter:title" content="ffmpeg.huny.dev — 올인원 브라우저 FFmpeg 미디어 스튜디오" />
     <meta
       name="twitter:description"
-      content="영상·오디오 변환, 압축, GIF, 자르기, 크롭, 필터, 병합, 오디오 스튜디오를 설치 없이 브라우저에서."
+      content="영상·오디오·Raw PCM 변환, 용량 압축, GIF 움짤, 자르기, 비율·회전, 색감 필터, BGM 믹싱, 오디오 마스터링을 설치 없이 브라우저에서."
     />
+    <meta name="twitter:image" content="https://ffmpeg.huny.dev/og-image.png" />
     <meta
-      name="twitter:image"
-      content="https://og.huny.dev/api/og?title=ffmpeg.huny.dev&subtitle=All-in-One%20Browser%20FFmpeg.wasm%20Media%20Studio&theme=dark"
+      name="twitter:image:alt"
+      content="ffmpeg.huny.dev — 올인원 브라우저 FFmpeg 미디어 스튜디오"
     />
+
+    <!-- Icons & PWA Manifest -->
     <link rel="canonical" href="https://ffmpeg.huny.dev/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -46,15 +74,24 @@
       crossorigin
       href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
     />
+
+    <!-- Structured Data -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "ffmpeg.huny.dev",
-        "url": "https://ffmpeg.huny.dev",
+        "url": "https://ffmpeg.huny.dev/",
+        "image": "https://ffmpeg.huny.dev/og-image.png",
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "All",
-        "description": "FFmpeg WebAssembly 기반 브라우저 로컬 영상·오디오·이미지 종합 변환 및 편집 스튜디오",
+        "browserRequirements": "Requires WebAssembly support",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "KRW"
+        },
+        "description": "FFmpeg WebAssembly 기반 브라우저 로컬 영상·오디오·Raw PCM·이미지 종합 변환 및 편집 스튜디오",
         "author": {
           "@type": "Person",
           "name": "HunyDev",

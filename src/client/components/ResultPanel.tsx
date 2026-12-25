@@ -133,7 +133,8 @@ export function ResultPanel({
                       <video
                         src={art.url}
                         controls
-                        className="mx-auto max-h-[320px] w-full object-contain"
+                        playsInline
+                        className="mx-auto max-h-[260px] w-full object-contain sm:max-h-[320px]"
                       />
                     </div>
                   )}
@@ -192,22 +193,22 @@ export function ResultPanel({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                       {art.kind !== "other" && art.kind !== "subtitle" && (
                         <button
                           type="button"
                           onClick={() => onContinueWithArtifact(art)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-emerald-500/60 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-emerald-300"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-emerald-500/60 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-emerald-300"
                         >
                           <Wand2 className="h-3.5 w-3.5 text-emerald-500" />
-                          이 결과로 이어서 편집
+                          이어서 편집
                         </button>
                       )}
 
                       <button
                         type="button"
                         onClick={() => onOpenCommandInCli(art.command, art.name)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                         title="실행된 FFmpeg 명령어를 전문가 CLI 모드에서 편집"
                       >
                         <Terminal className="h-3.5 w-3.5" />
@@ -217,7 +218,7 @@ export function ResultPanel({
                       <a
                         href={art.url}
                         download={art.name}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-2 text-xs font-bold text-white shadow-md shadow-emerald-500/20 transition hover:brightness-110"
+                        className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-2 text-xs font-bold text-white shadow-md shadow-emerald-500/20 transition hover:brightness-110 sm:flex-none"
                       >
                         <Download className="h-3.5 w-3.5" />
                         다운로드

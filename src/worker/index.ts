@@ -5,10 +5,21 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Referrer-Policy": "strict-origin-when-cross-origin"
 };
 
-function withSecurityHeaders(response: Response): Response {
+const PUBLIC_CORS_ASSETS = new Set([
+  "/og-image.png",
+  "/apple-touch-icon.png",
+  "/favicon.svg",
+  "/site.webmanifest"
+]);
+
+function withSecurityHeaders(response: Response, pathname: string): Response {
   const headers = new Headers(response.headers);
   for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
     headers.set(key, value);
+  }
+  if (PUBLIC_CORS_ASSETS.has(pathname)) {
+    headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+    headers.set("Cache-Control", "public, max-age=86400");
   }
   return new Response(response.body, {
     status: response.status,
@@ -40,6 +51,6 @@ export default {
     }
 
     const assetResponse = await env.ASSETS.fetch(request);
-    return withSecurityHeaders(assetResponse);
+    return withSecurityHeaders(assetResponse, url.pathname);
   }
 } satisfies ExportedHandler<Env>;

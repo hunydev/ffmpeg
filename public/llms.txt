@@ -1,0 +1,23 @@
+# ffmpeg.huny.dev
+
+> All-in-one browser-local FFmpeg.wasm media studio (no installation, no server upload).
+
+- URL: https://ffmpeg.huny.dev
+- Source: https://github.com/hunydev/ffmpeg
+- Privacy: 100% client-side WebAssembly processing with multi-threaded SharedArrayBuffer (`@ffmpeg/core-mt`) and single-thread fallback (`@ffmpeg/core`).
+
+## 14 Built-in Studio Tools
+1. Format Converter: Video (MP4, WebM, MOV, MKV, AVI, FLV, TS), Audio (MP3, WAV, M4A, FLAC, OGG, Opus, Raw PCM), Image (PNG, JPG, WebP, BMP) + Raw PCM input/output with live WAV preview.
+2. Smart Compressor: KakaoTalk 8MB / Discord 25MB / Web Balanced presets & target MB bitrate solver.
+3. High-Quality GIF & Animated WebP Maker (2-pass palettegen/paletteuse).
+4. Trim / Cut: Interactive dual timeline with lossless `-c copy` and frame-accurate modes.
+5. Resize, SNS Aspect Ratio (16:9, 9:16, 1:1, 4:5, 4:3 with blur pad/crop), Rotate & Flip.
+6. Speed (0.25x-4x with chained atempo), Reverse & Boomerang.
+7. Color Filters, Grading, Denoise, Fade & Korean Text / PNG Logo Watermark.
+8. Video & Audio Merge / Concat.
+9. Subtitle Muxing (.srt/.vtt), Extraction & Korean Caption Banner Burn-in.
+10. Audio Extract, Lossless Mute, Audio Replace & BGM Mixing.
+11. Audio Mastering Studio (Loudnorm -14 LUFS, Gain, Bass/Treble EQ, Fade, Echo, Channels, Sample Rate).
+12. Frame Snapshot, Interval ZIP Extraction & Images-to-MP4 Slideshow.
+13. Media Stream Inspector & Privacy Metadata Stripper / Tag Editor.
+14. Pro Custom FFmpeg CLI Workbench.
