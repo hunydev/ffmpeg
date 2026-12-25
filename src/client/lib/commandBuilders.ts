@@ -11,6 +11,8 @@ import type {
   MediaKind,
   MergeOptions,
   MetadataEditOptions,
+  PcmSampleFormat,
+  RawPcmInputConfig,
   SpeedOptions,
   SubtitleOptions,
   TransformOptions,
@@ -61,7 +63,25 @@ export function overlayCoords(position: FilterOptions["watermarkPosition"]): str
 }
 
 export function isAudioFormat(ext: string): boolean {
-  return ["mp3", "wav", "m4a", "aac", "ogg", "opus", "flac", "aiff"].includes(ext.toLowerCase());
+  return ["mp3", "wav", "m4a", "aac", "ogg", "opus", "flac", "aiff", "pcm"].includes(
+    ext.toLowerCase()
+  );
+}
+
+export function pcmFormatToCodec(fmt: PcmSampleFormat): string {
+  return `pcm_${fmt}`;
+}
+
+export function buildRawPcmInputArgs(rawPcm?: RawPcmInputConfig | null): string[] {
+  if (!rawPcm || !rawPcm.enabled) return [];
+  return [
+    "-f",
+    rawPcm.sampleFormat,
+    "-ar",
+    String(Math.max(4000, Math.min(192000, Math.round(rawPcm.sampleRate)))),
+    "-ac",
+    String(rawPcm.channels)
+  ];
 }
 
 export function isImageFormat(ext: string): boolean {
@@ -71,15 +91,36 @@ export function isImageFormat(ext: string): boolean {
 export function buildConvertCommand(
   inputVfs: string,
   source: MediaFileItem,
-  opts: ConvertOptions
+  opts: ConvertOptions,
+  rawPcm?: RawPcmInputConfig | null
 ): BuiltCommand {
   const ext = opts.targetFormat.toLowerCase();
   const base = getBaseName(source.name);
   const outputName = `${base}_converted.${ext}`;
-  const args: string[] = ["-i", inputVfs];
+  const pcmInArgs = buildRawPcmInputArgs(rawPcm);
+  const args: string[] = [...pcmInArgs, "-i", inputVfs];
 
   if (isAudioFormat(ext)) {
     args.push("-vn");
+    if (ext === "pcm") {
+      const outFmt = opts.pcmOutputFormat || "s16le";
+      args.push("-f", outFmt, "-c:a", pcmFormatToCodec(outFmt));
+      if (opts.audioSampleRate !== "original") {
+        args.push("-ar", opts.audioSampleRate);
+      }
+      if (opts.audioChannels !== "original") {
+        args.push("-ac", opts.audioChannels);
+      }
+      args.push("-y", outputName);
+      return {
+        args,
+        outputName,
+        outputMime: getMimeByExt("pcm"),
+        outputKind: "audio",
+        summary: `${rawPcm?.enabled ? `Raw PCM (${rawPcm.sampleFormat})` : source.ext.toUpperCase()} → Raw PCM (${outFmt}) 변환`
+      };
+    }
+
     const aCodec =
       opts.audioCodec !== "auto" && opts.audioCodec !== "none"
         ? opts.audioCodec
@@ -100,6 +141,12 @@ export function buildConvertCommand(
     if (!["pcm_s16le", "pcm_s16be", "flac", "copy"].includes(aCodec)) {
       args.push("-b:a", opts.audioBitrate);
     }
+    if (opts.audioSampleRate !== "original") {
+      args.push("-ar", opts.audioSampleRate);
+    }
+    if (opts.audioChannels !== "original") {
+      args.push("-ac", opts.audioChannels);
+    }
     if (ext === "m4a") {
       args.push("-movflags", "+faststart");
     }
@@ -109,7 +156,7 @@ export function buildConvertCommand(
       outputName,
       outputMime: getMimeByExt(ext),
       outputKind: "audio",
-      summary: `${source.ext.toUpperCase()} → ${ext.toUpperCase()} 오디오 변환 (${aCodec})`
+      summary: `${rawPcm?.enabled ? `Raw PCM (${rawPcm.sampleFormat} · ${rawPcm.sampleRate}Hz)` : source.ext.toUpperCase()} → ${ext.toUpperCase()} 오디오 변환 (${aCodec})`
     };
   }
 
@@ -378,16 +425,23 @@ export function buildGifCommand(
 export function buildTrimCommand(
   inputVfs: string,
   source: MediaFileItem,
-  opts: TrimOptions
+  opts: TrimOptions,
+  rawPcm?: RawPcmInputConfig | null
 ): BuiltCommand {
   const base = getBaseName(source.name);
   const start = Math.max(0, opts.startTime);
   const duration = Math.max(0.1, opts.endTime - start);
-  const outExt = opts.outputFormat === "same" ? source.ext || "mp4" : opts.outputFormat;
+  const outExt =
+    opts.outputFormat === "same"
+      ? rawPcm?.enabled
+        ? "wav"
+        : source.ext || "mp4"
+      : opts.outputFormat;
   const outputName = `${base}_trim.${outExt}`;
+  const pcmInArgs = buildRawPcmInputArgs(rawPcm);
   const args: string[] = [];
 
-  if (!opts.accurateMode && opts.outputFormat === "same") {
+  if (!opts.accurateMode && opts.outputFormat === "same" && !rawPcm?.enabled) {
     // Fast lossless stream copy
     args.push("-ss", formatFfmpegTimestamp(start), "-i", inputVfs, "-t", duration.toFixed(3), "-c", "copy");
     if (outExt === "mp4" || outExt === "mov") {
@@ -396,7 +450,7 @@ export function buildTrimCommand(
     args.push("-y", outputName);
   } else {
     // Accurate re-encode
-    args.push("-ss", formatFfmpegTimestamp(start), "-i", inputVfs, "-t", duration.toFixed(3));
+    args.push(...pcmInArgs, "-ss", formatFfmpegTimestamp(start), "-i", inputVfs, "-t", duration.toFixed(3));
     if (isAudioFormat(outExt) || source.kind === "audio") {
       args.push("-vn");
       const aCodec =
@@ -1091,12 +1145,14 @@ export function buildAudioExtractCommand(
 export function buildAudioStudioCommand(
   inputVfs: string,
   source: MediaFileItem,
-  opts: AudioStudioOptions
+  opts: AudioStudioOptions,
+  rawPcm?: RawPcmInputConfig | null
 ): BuiltCommand {
   const base = getBaseName(source.name);
   const ext = opts.format;
   const outputName = `${base}_edited.${ext}`;
-  const args: string[] = [];
+  const pcmInArgs = buildRawPcmInputArgs(rawPcm);
+  const args: string[] = [...pcmInArgs];
 
   if (opts.useTrim && opts.endTime > opts.startTime) {
     args.push("-ss", formatFfmpegTimestamp(opts.startTime));

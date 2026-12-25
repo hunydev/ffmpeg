@@ -17,6 +17,8 @@ export const VIDEO_EXTENSIONS = new Set([
   "ogv"
 ]);
 
+export const RAW_PCM_EXTENSIONS = new Set(["pcm", "raw", "l16", "ulaw", "alaw", "s16le", "f32le"]);
+
 export const AUDIO_EXTENSIONS = new Set([
   "mp3",
   "wav",
@@ -30,8 +32,50 @@ export const AUDIO_EXTENSIONS = new Set([
   "aiff",
   "aif",
   "amr",
-  "mka"
+  "mka",
+  "pcm",
+  "raw",
+  "l16",
+  "ulaw",
+  "alaw",
+  "s16le",
+  "f32le"
 ]);
+
+export function isRawPcmExtension(ext: string): boolean {
+  return RAW_PCM_EXTENSIONS.has(ext.toLowerCase());
+}
+
+export function getPcmBytesPerSample(fmt: string): number {
+  switch (fmt) {
+    case "u8":
+    case "s8":
+    case "mulaw":
+    case "alaw":
+      return 1;
+    case "s24le":
+      return 3;
+    case "s32le":
+    case "f32le":
+    case "f32be":
+      return 4;
+    case "s16le":
+    case "s16be":
+    default:
+      return 2;
+  }
+}
+
+export function estimatePcmDuration(
+  byteSize: number,
+  sampleRate: number,
+  channels: number,
+  sampleFormat: string
+): number {
+  const bps = getPcmBytesPerSample(sampleFormat);
+  const bytesPerSec = Math.max(1, sampleRate * channels * bps);
+  return byteSize / bytesPerSec;
+}
 
 export const IMAGE_EXTENSIONS = new Set([
   "png",
@@ -97,6 +141,8 @@ export function getMimeByExt(ext: string): string {
     opus: "audio/opus",
     flac: "audio/flac",
     aiff: "audio/aiff",
+    pcm: "audio/L16",
+    raw: "application/octet-stream",
     srt: "application/x-subrip",
     vtt: "text/vtt",
     zip: "application/zip"

@@ -21,6 +21,7 @@ import type {
   MergeOptions,
   MetadataEditOptions,
   OutputArtifact,
+  RawPcmInputConfig,
   SpeedOptions,
   SubtitleOptions,
   ToolId,
@@ -66,13 +67,22 @@ import {
   buildTrimCommand
 } from "./lib/commandBuilders";
 import { ffmpegEngine } from "./lib/ffmpegEngine";
-import { formatCommandLine, parseShellArgs } from "./lib/formatters";
+import {
+  estimatePcmDuration,
+  formatCommandLine,
+  isRawPcmExtension,
+  parseShellArgs
+} from "./lib/formatters";
 import {
   executeBuiltCommand,
   executeCustomCli,
   generateSampleVideoViaFfmpeg
 } from "./lib/jobRunner";
-import { createMediaFileItem, createSampleWavFile } from "./lib/mediaMeta";
+import {
+  buildPcmPreviewWavBlobUrl,
+  createMediaFileItem,
+  createSampleWavFile
+} from "./lib/mediaMeta";
 import { renderTextOverlayPng } from "./lib/textOverlay";
 import {
   DEFAULT_AUDIO_EXTRACT_OPTIONS,
@@ -84,6 +94,7 @@ import {
   DEFAULT_GIF_OPTIONS,
   DEFAULT_MERGE_OPTIONS,
   DEFAULT_METADATA_EDIT_OPTIONS,
+  DEFAULT_RAW_PCM_INPUT,
   DEFAULT_SPEED_OPTIONS,
   DEFAULT_SUBTITLE_OPTIONS,
   DEFAULT_TRANSFORM_OPTIONS,
@@ -124,6 +135,8 @@ export default function App() {
   );
   const [framesOpts, setFramesOpts] = useState<FramesOptions>(DEFAULT_FRAMES_OPTIONS);
   const [metaOpts, setMetaOpts] = useState<MetadataEditOptions>(DEFAULT_METADATA_EDIT_OPTIONS);
+  const [rawPcmInput, setRawPcmInput] = useState<RawPcmInputConfig>(DEFAULT_RAW_PCM_INPUT);
+  const [pcmPreviewUrl, setPcmPreviewUrl] = useState<string | null>(null);
   const [cliCommand, setCliCommand] = useState("");
   const [cliOutputName, setCliOutputName] = useState("output.mp4");
 
@@ -172,6 +185,75 @@ export default function App() {
 
   const toolDef = getToolById(activeTool);
   const primary = files[0] || null;
+  const rawPcmAutoDetected = Boolean(primary && isRawPcmExtension(primary.ext));
+
+  // Auto-toggle Raw PCM input when a .pcm/.raw/.l16/.ulaw/.alaw file is loaded
+  useEffect(() => {
+    if (!primary) {
+      setRawPcmInput((prev) => (prev.enabled ? { ...prev, enabled: false } : prev));
+      return;
+    }
+    const isPcm = isRawPcmExtension(primary.ext);
+    if (isPcm) {
+      const ext = primary.ext.toLowerCase();
+      setRawPcmInput((prev) => ({
+        ...prev,
+        enabled: true,
+        sampleFormat:
+          ext === "ulaw"
+            ? "mulaw"
+            : ext === "alaw"
+              ? "alaw"
+              : ext === "f32le"
+                ? "f32le"
+                : ext === "l16"
+                  ? "s16be"
+                  : prev.sampleFormat
+      }));
+    } else {
+      setRawPcmInput((prev) => (prev.enabled ? { ...prev, enabled: false } : prev));
+    }
+  }, [primary?.id]);
+
+  // Build live WAV preview URL whenever Raw PCM input is enabled and settings change
+  useEffect(() => {
+    if (!primary || !rawPcmInput.enabled) {
+      setPcmPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      return;
+    }
+    let cancelled = false;
+    buildPcmPreviewWavBlobUrl(
+      primary.file,
+      rawPcmInput.sampleFormat,
+      rawPcmInput.sampleRate,
+      rawPcmInput.channels
+    ).then((url) => {
+      if (cancelled) {
+        if (url) URL.revokeObjectURL(url);
+        return;
+      }
+      setPcmPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+    });
+
+    const estDur = estimatePcmDuration(
+      primary.size,
+      rawPcmInput.sampleRate,
+      rawPcmInput.channels,
+      rawPcmInput.sampleFormat
+    );
+    setTrimOpts((prev) => ({ ...prev, startTime: 0, endTime: Number(Math.max(0.5, estDur).toFixed(1)) }));
+    setAudioStudioOpts((prev) => ({ ...prev, startTime: 0, endTime: Number(Math.max(0.5, estDur).toFixed(1)) }));
+
+    return () => {
+      cancelled = true;
+    };
+  }, [primary?.id, rawPcmInput.enabled, rawPcmInput.sampleFormat, rawPcmInput.sampleRate, rawPcmInput.channels]);
 
   // Sync range defaults when primary file changes
   useEffect(() => {
@@ -214,7 +296,8 @@ export default function App() {
     if (items.every((i) => i.kind === "audio")) {
       setMergeOpts((prev) => ({ ...prev, outputType: "audio" }));
       if (activeTool === "convert") {
-        setConvertOpts((prev) => ({ ...prev, targetFormat: "mp3" }));
+        const isRawPcm = items.some((i) => isRawPcmExtension(i.ext));
+        setConvertOpts((prev) => ({ ...prev, targetFormat: isRawPcm ? "wav" : "mp3" }));
       }
     } else if (items.every((i) => i.kind === "image")) {
       if (activeTool === "frames") {
@@ -298,13 +381,13 @@ export default function App() {
 
     switch (activeTool) {
       case "convert":
-        return buildConvertCommand(inName, sampleSource, convertOpts);
+        return buildConvertCommand(inName, sampleSource, convertOpts, rawPcmInput);
       case "compress":
         return buildCompressCommand(inName, sampleSource, compressOpts);
       case "gif":
         return buildGifCommand(inName, sampleSource, gifOpts);
       case "trim":
-        return buildTrimCommand(inName, sampleSource, trimOpts);
+        return buildTrimCommand(inName, sampleSource, trimOpts, rawPcmInput);
       case "transform":
         return buildTransformCommand(inName, sampleSource, transformOpts);
       case "speed":
@@ -342,7 +425,7 @@ export default function App() {
             : null
         );
       case "audio-studio":
-        return buildAudioStudioCommand(inName, sampleSource, audioStudioOpts);
+        return buildAudioStudioCommand(inName, sampleSource, audioStudioOpts, rawPcmInput);
       case "frames":
         return framesOpts.mode === "images-to-video"
           ? buildSlideshowCommand(Math.max(1, files.length), framesOpts, bgmFile ? "bgm.mp3" : null)
@@ -370,7 +453,8 @@ export default function App() {
     audioStudioOpts,
     framesOpts,
     bgmFile,
-    metaOpts
+    metaOpts,
+    rawPcmInput
   ]);
 
   const handleRunProbe = async () => {
@@ -435,7 +519,7 @@ export default function App() {
           const vfsIn = `batch_in_${i}.${item.ext || "bin"}`;
           const built =
             activeTool === "convert"
-              ? buildConvertCommand(vfsIn, item, convertOpts)
+              ? buildConvertCommand(vfsIn, item, convertOpts, rawPcmInput)
               : activeTool === "compress"
                 ? buildCompressCommand(vfsIn, item, compressOpts)
                 : buildAudioExtractCommand(vfsIn, item, audioExtractOpts);
@@ -534,7 +618,7 @@ export default function App() {
         let built: BuiltCommand;
 
         if (activeTool === "convert") {
-          built = buildConvertCommand(vfsIn, item, convertOpts);
+          built = buildConvertCommand(vfsIn, item, convertOpts, rawPcmInput);
         } else if (activeTool === "compress") {
           built = buildCompressCommand(vfsIn, item, compressOpts);
         } else if (activeTool === "gif") {
@@ -542,7 +626,7 @@ export default function App() {
           built = buildGifCommand(vfsIn, item, gifOpts);
         } else if (activeTool === "trim") {
           expectedDurationRef.current = Math.max(1, trimOpts.endTime - trimOpts.startTime);
-          built = buildTrimCommand(vfsIn, item, trimOpts);
+          built = buildTrimCommand(vfsIn, item, trimOpts, rawPcmInput);
         } else if (activeTool === "transform") {
           built = buildTransformCommand(vfsIn, item, transformOpts);
         } else if (activeTool === "speed") {
@@ -594,7 +678,7 @@ export default function App() {
           }
           built = buildAudioExtractCommand(vfsIn, item, audioExtractOpts, secondaryVfs);
         } else if (activeTool === "audio-studio") {
-          built = buildAudioStudioCommand(vfsIn, item, audioStudioOpts);
+          built = buildAudioStudioCommand(vfsIn, item, audioStudioOpts, rawPcmInput);
         } else if (activeTool === "frames") {
           built = buildFramesCommand(vfsIn, item, framesOpts);
         } else {
@@ -714,6 +798,8 @@ export default function App() {
             files={files}
             activeTool={toolDef}
             generatingSample={generatingSample}
+            pcmPreviewUrl={pcmPreviewUrl}
+            rawPcmEnabled={rawPcmInput.enabled}
             onAddFiles={handleAddFiles}
             onRemoveFile={handleRemoveFile}
             onClearFiles={handleClearFiles}
@@ -727,7 +813,14 @@ export default function App() {
           {/* Tool Options Card */}
           <section className="rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm dark:border-slate-800/90 dark:bg-slate-900/60">
             {activeTool === "convert" && (
-              <ConvertPanel options={convertOpts} onChange={setConvertOpts} />
+              <ConvertPanel
+                options={convertOpts}
+                source={primary}
+                rawPcm={rawPcmInput}
+                rawPcmAutoDetected={rawPcmAutoDetected}
+                onChangeRawPcm={setRawPcmInput}
+                onChange={setConvertOpts}
+              />
             )}
             {activeTool === "compress" && (
               <CompressPanel options={compressOpts} onChange={setCompressOpts} />
@@ -786,6 +879,9 @@ export default function App() {
                 options={audioStudioOpts}
                 source={primary}
                 currentPlayTime={playTime}
+                rawPcm={rawPcmInput}
+                rawPcmAutoDetected={rawPcmAutoDetected}
+                onChangeRawPcm={setRawPcmInput}
                 onChange={setAudioStudioOpts}
               />
             )}

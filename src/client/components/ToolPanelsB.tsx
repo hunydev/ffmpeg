@@ -16,9 +16,11 @@ import type {
   MediaProbeReport,
   MergeOptions,
   MetadataEditOptions,
+  RawPcmInputConfig,
   SubtitleOptions
 } from "../../shared/types";
 import { formatBytes } from "../lib/formatters";
+import { RawPcmSettings } from "./RawPcmSettings";
 import { TimeRangePicker } from "./TimeRangePicker";
 
 /* -------------------------------------------------------------------------- */
@@ -468,15 +470,30 @@ export function AudioStudioPanel({
   options,
   source,
   currentPlayTime,
+  rawPcm,
+  rawPcmAutoDetected,
+  onChangeRawPcm,
   onChange
 }: {
   options: AudioStudioOptions;
   source: MediaFileItem | null;
   currentPlayTime: number;
+  rawPcm: RawPcmInputConfig;
+  rawPcmAutoDetected: boolean;
+  onChangeRawPcm: (next: RawPcmInputConfig) => void;
   onChange: (next: AudioStudioOptions) => void;
 }) {
   return (
     <div className="space-y-5">
+      {(rawPcmAutoDetected || rawPcm.enabled) && (
+        <RawPcmSettings
+          config={rawPcm}
+          fileSize={source?.size}
+          autoDetected={rawPcmAutoDetected}
+          onChange={onChangeRawPcm}
+        />
+      )}
+
       {/* Loudness normalization highlight */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
         <div>

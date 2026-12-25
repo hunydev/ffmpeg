@@ -114,6 +114,25 @@ export interface ToolDefinition {
   badge?: string;
 }
 
+export type PcmSampleFormat =
+  | "s16le"
+  | "s16be"
+  | "f32le"
+  | "f32be"
+  | "s24le"
+  | "s32le"
+  | "u8"
+  | "s8"
+  | "mulaw"
+  | "alaw";
+
+export interface RawPcmInputConfig {
+  enabled: boolean;
+  sampleFormat: PcmSampleFormat;
+  sampleRate: number;
+  channels: 1 | 2;
+}
+
 export interface ConvertOptions {
   targetFormat: string;
   videoCodec: "auto" | "libx264" | "libvpx" | "libvpx-vp9" | "mpeg4" | "copy";
@@ -122,6 +141,9 @@ export interface ConvertOptions {
   resolution: "original" | "2160" | "1440" | "1080" | "720" | "480" | "360";
   fps: "original" | "60" | "30" | "24" | "15";
   audioBitrate: "320k" | "256k" | "192k" | "128k" | "96k" | "64k";
+  audioSampleRate: "original" | "48000" | "44100" | "24000" | "16000" | "8000";
+  audioChannels: "original" | "2" | "1";
+  pcmOutputFormat: PcmSampleFormat;
   preset: "ultrafast" | "veryfast" | "fast" | "medium";
 }
 

@@ -29,11 +29,13 @@ import {
   DEFAULT_GIF_OPTIONS,
   DEFAULT_MERGE_OPTIONS,
   DEFAULT_METADATA_EDIT_OPTIONS,
+  DEFAULT_RAW_PCM_INPUT,
   DEFAULT_SPEED_OPTIONS,
   DEFAULT_SUBTITLE_OPTIONS,
   DEFAULT_TRANSFORM_OPTIONS,
   DEFAULT_TRIM_OPTIONS
 } from "../src/client/lib/toolsCatalog";
+import { estimatePcmDuration, isRawPcmExtension } from "../src/client/lib/formatters";
 
 const mockVideo: MediaFileItem = {
   id: "v1",
@@ -236,5 +238,54 @@ describe("FFmpeg command builders", () => {
     expect(report.audio?.sampleRate).toBe("48000 Hz");
     expect(report.audio?.channels).toBe("stereo");
     expect(report.metadata.encoder).toBe("Lavf60.3.100");
+  });
+
+  it("supports raw PCM input conversion to WAV/MP3 and output to raw PCM", () => {
+    expect(isRawPcmExtension("pcm")).toBe(true);
+    expect(isRawPcmExtension("raw")).toBe(true);
+    expect(isRawPcmExtension("mp3")).toBe(false);
+    // 16000 Hz * 1 ch * 2 bytes/sample = 32000 bytes/sec => 96000 bytes = 3.0s
+    expect(estimatePcmDuration(96000, 16000, 1, "s16le")).toBeCloseTo(3.0, 2);
+
+    const mockPcm: MediaFileItem = {
+      ...mockVideo,
+      id: "pcm1",
+      name: "gemini_tts.pcm",
+      ext: "pcm",
+      kind: "audio",
+      hasVideo: false,
+      hasAudio: true
+    };
+
+    const pcmToMp3 = buildConvertCommand(
+      "input.pcm",
+      mockPcm,
+      { ...DEFAULT_CONVERT_OPTIONS, targetFormat: "mp3", audioBitrate: "192k" },
+      { ...DEFAULT_RAW_PCM_INPUT, enabled: true, sampleFormat: "s16le", sampleRate: 24000, channels: 1 }
+    );
+    expect(pcmToMp3.args.slice(0, 8)).toEqual([
+      "-f",
+      "s16le",
+      "-ar",
+      "24000",
+      "-ac",
+      "1",
+      "-i",
+      "input.pcm"
+    ]);
+    expect(pcmToMp3.args).toContain("libmp3lame");
+    expect(pcmToMp3.outputName).toBe("gemini_tts_converted.mp3");
+
+    const wavToPcm = buildConvertCommand("input.wav", mockPcm, {
+      ...DEFAULT_CONVERT_OPTIONS,
+      targetFormat: "pcm",
+      pcmOutputFormat: "f32le",
+      audioSampleRate: "16000",
+      audioChannels: "1"
+    });
+    expect(wavToPcm.args).toContain("f32le");
+    expect(wavToPcm.args).toContain("pcm_f32le");
+    expect(wavToPcm.args).toContain("16000");
+    expect(wavToPcm.outputName).toBe("gemini_tts_converted.pcm");
   });
 });

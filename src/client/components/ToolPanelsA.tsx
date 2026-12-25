@@ -14,10 +14,13 @@ import type {
   FilterOptions,
   GifOptions,
   MediaFileItem,
+  PcmSampleFormat,
+  RawPcmInputConfig,
   SpeedOptions,
   TransformOptions,
   TrimOptions
 } from "../../shared/types";
+import { PCM_FORMAT_OPTIONS, RawPcmSettings } from "./RawPcmSettings";
 import { TimeRangePicker } from "./TimeRangePicker";
 
 /* -------------------------------------------------------------------------- */
@@ -25,9 +28,17 @@ import { TimeRangePicker } from "./TimeRangePicker";
 /* -------------------------------------------------------------------------- */
 export function ConvertPanel({
   options,
+  source,
+  rawPcm,
+  rawPcmAutoDetected,
+  onChangeRawPcm,
   onChange
 }: {
   options: ConvertOptions;
+  source: MediaFileItem | null;
+  rawPcm: RawPcmInputConfig;
+  rawPcmAutoDetected: boolean;
+  onChangeRawPcm: (next: RawPcmInputConfig) => void;
   onChange: (next: ConvertOptions) => void;
 }) {
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -48,7 +59,8 @@ export function ConvertPanel({
     { ext: "m4a", label: "M4A", desc: "AAC 고효율 음원" },
     { ext: "flac", label: "FLAC", desc: "무손실 압축 음원" },
     { ext: "ogg", label: "OGG", desc: "Vorbis 오픈 오디오" },
-    { ext: "opus", label: "Opus", desc: "초저용량 고음질" }
+    { ext: "opus", label: "Opus", desc: "초저용량 고음질" },
+    { ext: "pcm", label: "PCM (Raw)", desc: "헤더 없는 원시 PCM 출력" }
   ];
 
   const imageFormats = [
@@ -73,6 +85,16 @@ export function ConvertPanel({
 
   return (
     <div className="space-y-5">
+      {/* Raw PCM Input Config (auto-enabled for .pcm/.raw or toggleable anytime for audio/unknown files) */}
+      {(rawPcmAutoDetected || rawPcm.enabled || currentGroup === "audio" || source?.kind === "audio" || source?.kind === "other") && (
+        <RawPcmSettings
+          config={rawPcm}
+          fileSize={source?.size}
+          autoDetected={rawPcmAutoDetected}
+          onChange={onChangeRawPcm}
+        />
+      )}
+
       {/* Format Group Tabs */}
       <div>
         <div className="mb-2 flex items-center justify-between">
@@ -183,27 +205,91 @@ export function ConvertPanel({
       )}
 
       {currentGroup === "audio" && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
+          {options.targetFormat === "pcm" ? (
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                출력 PCM 포맷
+              </label>
+              <select
+                value={options.pcmOutputFormat}
+                onChange={(e) =>
+                  onChange({ ...options, pcmOutputFormat: e.target.value as PcmSampleFormat })
+                }
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-900"
+              >
+                {PCM_FORMAT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                음질 비트레이트
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(["320k", "256k", "192k", "128k", "96k", "64k"] as const).map((br) => (
+                  <button
+                    key={br}
+                    type="button"
+                    onClick={() => onChange({ ...options, audioBitrate: br })}
+                    className={`rounded-lg border py-1.5 font-mono-code text-xs font-semibold transition ${
+                      options.audioBitrate === br
+                        ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+                    }`}
+                  >
+                    {br}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-              음질 비트레이트
+              출력 샘플레이트
             </label>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(["320k", "256k", "192k", "128k", "96k", "64k"] as const).map((br) => (
-                <button
-                  key={br}
-                  type="button"
-                  onClick={() => onChange({ ...options, audioBitrate: br })}
-                  className={`rounded-lg border py-1.5 font-mono-code text-xs font-semibold transition ${
-                    options.audioBitrate === br
-                      ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : "border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
-                  }`}
-                >
-                  {br}
-                </button>
-              ))}
-            </div>
+            <select
+              value={options.audioSampleRate}
+              onChange={(e) =>
+                onChange({
+                  ...options,
+                  audioSampleRate: e.target.value as ConvertOptions["audioSampleRate"]
+                })
+              }
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-900"
+            >
+              <option value="original">입력 그대로 유지</option>
+              <option value="48000">48,000 Hz (영상/스튜디오)</option>
+              <option value="44100">44,100 Hz (CD 표준)</option>
+              <option value="24000">24,000 Hz (TTS/고음질 음성)</option>
+              <option value="16000">16,000 Hz (STT/AI 음성)</option>
+              <option value="8000">8,000 Hz (전화/초경량)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+              출력 채널
+            </label>
+            <select
+              value={options.audioChannels}
+              onChange={(e) =>
+                onChange({
+                  ...options,
+                  audioChannels: e.target.value as ConvertOptions["audioChannels"]
+                })
+              }
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-900"
+            >
+              <option value="original">입력 그대로 유지</option>
+              <option value="2">스테레오 (2ch)</option>
+              <option value="1">모노 (1ch)</option>
+            </select>
           </div>
         </div>
       )}

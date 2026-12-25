@@ -21,6 +21,8 @@ interface MediaDropzoneProps {
   files: MediaFileItem[];
   activeTool: ToolDefinition;
   generatingSample: boolean;
+  pcmPreviewUrl?: string | null;
+  rawPcmEnabled?: boolean;
   onAddFiles: (files: FileList | File[]) => void;
   onRemoveFile: (id: string) => void;
   onClearFiles: () => void;
@@ -35,6 +37,8 @@ export function MediaDropzone({
   files,
   activeTool,
   generatingSample,
+  pcmPreviewUrl,
+  rawPcmEnabled,
   onAddFiles,
   onRemoveFile,
   onClearFiles,
@@ -249,19 +253,31 @@ export function MediaDropzone({
             onTimeUpdate={(e) => onPlayTimeChange(e.currentTarget.currentTime)}
             className="mx-auto max-h-[300px] w-full object-contain"
           />
-        ) : primary.kind === "audio" ? (
+        ) : primary.kind === "audio" || rawPcmEnabled ? (
           <div className="flex flex-col items-center justify-center gap-3 bg-gradient-to-r from-slate-900 via-emerald-950/40 to-slate-900 p-6">
             <div className="flex items-center gap-2 text-xs font-medium text-emerald-300">
               <AudioLines className="h-4 w-4" />
-              <span>오디오 미리듣기</span>
+              <span>
+                {rawPcmEnabled
+                  ? pcmPreviewUrl
+                    ? "Raw PCM 실시간 WAV 미리듣기 (아래 설정 변경 시 즉시 반영)"
+                    : "Raw PCM 파일 (선택한 포맷은 변환 후 미리듣기 가능)"
+                  : "오디오 미리듣기"}
+              </span>
             </div>
-            <audio
-              key={primary.objectUrl}
-              src={primary.objectUrl}
-              controls
-              onTimeUpdate={(e) => onPlayTimeChange(e.currentTarget.currentTime)}
-              className="w-full max-w-lg"
-            />
+            {(!rawPcmEnabled || pcmPreviewUrl) ? (
+              <audio
+                key={rawPcmEnabled ? pcmPreviewUrl || primary.objectUrl : primary.objectUrl}
+                src={rawPcmEnabled && pcmPreviewUrl ? pcmPreviewUrl : primary.objectUrl}
+                controls
+                onTimeUpdate={(e) => onPlayTimeChange(e.currentTarget.currentTime)}
+                className="w-full max-w-lg"
+              />
+            ) : (
+              <p className="text-[11px] text-slate-400">
+                아래에서 WAV / MP3 등 원하는 포맷을 선택하고 변환을 실행하면 즉시 재생할 수 있습니다.
+              </p>
+            )}
           </div>
         ) : (
           <img

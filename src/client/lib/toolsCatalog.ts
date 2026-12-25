@@ -9,6 +9,7 @@ import type {
   MediaKind,
   MergeOptions,
   MetadataEditOptions,
+  RawPcmInputConfig,
   SpeedOptions,
   SubtitleOptions,
   ToolCategory,
@@ -222,6 +223,13 @@ export function recommendToolsForKind(kind: MediaKind): ToolId[] {
   }
 }
 
+export const DEFAULT_RAW_PCM_INPUT: RawPcmInputConfig = {
+  enabled: false,
+  sampleFormat: "s16le",
+  sampleRate: 16000,
+  channels: 1
+};
+
 export const DEFAULT_CONVERT_OPTIONS: ConvertOptions = {
   targetFormat: "mp4",
   videoCodec: "auto",
@@ -230,6 +238,9 @@ export const DEFAULT_CONVERT_OPTIONS: ConvertOptions = {
   resolution: "original",
   fps: "original",
   audioBitrate: "192k",
+  audioSampleRate: "original",
+  audioChannels: "original",
+  pcmOutputFormat: "s16le",
   preset: "veryfast"
 };
 

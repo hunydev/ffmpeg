@@ -146,9 +146,14 @@ export function ResultPanel({
                       />
                     </div>
                   )}
-                  {art.kind === "audio" && (
+                  {art.kind === "audio" && !art.name.toLowerCase().endsWith(".pcm") && (
                     <div className="bg-gradient-to-r from-slate-900 via-emerald-950/40 to-slate-900 p-4">
                       <audio src={art.url} controls className="mx-auto w-full max-w-lg" />
+                    </div>
+                  )}
+                  {art.kind === "audio" && art.name.toLowerCase().endsWith(".pcm") && (
+                    <div className="bg-slate-900 px-4 py-3 text-center text-xs text-cyan-300">
+                      헤더 없는 Raw PCM 출력 파일입니다. 바로 다운로드하거나 &lsquo;이 결과로 이어서 편집&rsquo;을 눌러 WAV/MP3로 변환·미리듣기할 수 있습니다.
                     </div>
                   )}
 
