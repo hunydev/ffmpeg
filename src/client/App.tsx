@@ -1082,10 +1082,15 @@ export default function App() {
   const handleContinueWithArtifact = async (art: OutputArtifact) => {
     const newFile = new File([art.blob], art.name, { type: art.mimeType });
     const item = await createMediaFileItem(newFile);
-    files.forEach((f) => URL.revokeObjectURL(f.objectUrl));
-    setFiles([item]);
+    if (activeTool === "merge" || (activeTool === "frames" && framesOpts.mode === "images-to-video")) {
+      setFiles((prev) => [...prev, item]);
+      showToast(`'${art.name}' 파일을 병합 목록에 추가했습니다`);
+    } else {
+      files.forEach((f) => URL.revokeObjectURL(f.objectUrl));
+      setFiles([item]);
+      showToast(`'${art.name}' 파일을 다음 작업의 입력으로 불러왔습니다`);
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
-    showToast(`'${art.name}' 파일을 다음 작업의 입력으로 불러왔습니다`);
   };
 
   const handleClearHistory = () => {

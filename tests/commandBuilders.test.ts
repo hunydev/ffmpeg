@@ -96,7 +96,7 @@ describe("FFmpeg command builders", () => {
     expect(png.args).toContain("-frames:v");
   });
 
-  it("calculates target bitrate automatically for target-MB compression", () => {
+  it("calculates target bitrate automatically for target-MB compression and avoids inflating small files", () => {
     const cmd = buildCompressCommand("in.mov", mockVideo, {
       ...DEFAULT_COMPRESS_OPTIONS,
       mode: "preset",
@@ -105,6 +105,16 @@ describe("FFmpeg command builders", () => {
     expect(cmd.args).toContain("-b:v");
     expect(cmd.args).toContain("-maxrate");
     expect(cmd.outputName).toBe("vacation_clip_compressed.mp4");
+
+    // Small video (963 KB < 7.6 MB target) should use smart CRF instead of inflating bitrate
+    const smallVideo: MediaFileItem = { ...mockVideo, size: 963_000, duration: 4 };
+    const smallCmd = buildCompressCommand("small.mp4", smallVideo, {
+      ...DEFAULT_COMPRESS_OPTIONS,
+      mode: "preset",
+      presetId: "kakao-8mb"
+    });
+    expect(smallCmd.args).toContain("-crf");
+    expect(smallCmd.args).not.toContain("-b:v");
   });
 
   it("builds 2-pass palette GIF and animated WebP commands", () => {

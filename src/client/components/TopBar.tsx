@@ -44,8 +44,8 @@ export function TopBar({
   const statusText =
     engine.status === "ready"
       ? engine.mode === "mt"
-        ? "엔진 준비 · 멀티스레드"
-        : "엔진 준비 · 싱글스레드"
+        ? "엔진 준비 · MT(실험)"
+        : "엔진 준비 · 표준"
       : engine.status === "running"
         ? "미디어 처리 중..."
         : engine.status === "loading"
@@ -149,8 +149,8 @@ export function TopBar({
               disabled={engine.status === "running" || engine.status === "loading" || (!engine.crossOriginIsolated && engine.mode === "st")}
               title={
                 engine.crossOriginIsolated
-                  ? "멀티스레드(고속)와 싱글스레드(저메모리 호환) 모드를 전환합니다"
-                  : "현재 브라우저 환경은 싱글스레드 모드만 지원합니다"
+                  ? "표준 안정 모드(ST, 권장)와 멀티스레드 실험 모드(MT)를 전환합니다"
+                  : "현재 브라우저 환경은 표준(ST) 모드만 지원합니다"
               }
               className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium text-slate-600 transition hover:bg-slate-200/70 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800"
             >

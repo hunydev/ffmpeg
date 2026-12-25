@@ -326,19 +326,27 @@ export function buildCompressCommand(
   const duration = source.duration && source.duration > 0.5 ? source.duration : null;
 
   if (targetMb !== null && duration !== null) {
-    const totalBits = targetMb * 8 * 1024 * 1024 * 0.92;
-    const includeAudio = audioBitrate !== "mute" && source.hasAudio !== false;
-    const audioKbps = includeAudio ? parseInt(audioBitrate, 10) || 96 : 0;
-    const totalKbps = totalBits / duration / 1000;
-    const videoKbps = Math.max(120, Math.floor(totalKbps - audioKbps));
-    args.push(
-      "-b:v",
-      `${videoKbps}k`,
-      "-maxrate",
-      `${Math.round(videoKbps * 1.25)}k`,
-      "-bufsize",
-      `${Math.round(videoKbps * 2)}k`
-    );
+    const targetBytes = targetMb * 1024 * 1024;
+    // Never inflate a file that is already smaller than the target cap: use smart CRF compression instead
+    if (source.size > 0 && source.size <= targetBytes) {
+      args.push("-crf", String(Math.max(26, crf)));
+    } else {
+      const totalBits = targetBytes * 8 * 0.92;
+      const includeAudio = audioBitrate !== "mute" && source.hasAudio !== false;
+      const audioKbps = includeAudio ? parseInt(audioBitrate, 10) || 96 : 0;
+      const totalKbps = totalBits / duration / 1000;
+      const sourceAvgKbps = source.size > 0 ? (source.size * 8) / duration / 1000 : Infinity;
+      const cappedTotalKbps = Math.min(totalKbps, sourceAvgKbps * 0.85);
+      const videoKbps = Math.max(120, Math.floor(cappedTotalKbps - audioKbps));
+      args.push(
+        "-b:v",
+        `${videoKbps}k`,
+        "-maxrate",
+        `${Math.round(videoKbps * 1.25)}k`,
+        "-bufsize",
+        `${Math.round(videoKbps * 2)}k`
+      );
+    }
   } else {
     args.push("-crf", String(crf));
   }

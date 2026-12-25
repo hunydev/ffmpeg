@@ -239,8 +239,8 @@ class FFmpegEngineManager {
 
     this.state = {
       status: "idle",
-      mode: isolated ? "mt" : "st",
-      preferredMode: "auto",
+      mode: "st",
+      preferredMode: "st",
       crossOriginIsolated: isolated,
       loadProgress: 0,
       loadMessage: "대기 중 (작업 시작 시 자동 로드)",
@@ -276,9 +276,9 @@ class FFmpegEngineManager {
   }
 
   private resolveTargetMode(pref: EngineMode): "mt" | "st" {
-    if (pref === "st") return "st";
     if (pref === "mt") return this.state.crossOriginIsolated ? "mt" : "st";
-    return this.state.crossOriginIsolated ? "mt" : "st";
+    // Default to battle-tested single-thread WASM core (zero libx264 pthread deadlocks)
+    return "st";
   }
 
   async setPreferredMode(mode: EngineMode): Promise<void> {
@@ -445,8 +445,8 @@ class FFmpegEngineManager {
       cached: wasmRes.fromCache,
       loadMessage:
         mode === "mt"
-          ? "엔진 준비 완료 (멀티스레드 고속 모드)"
-          : "엔진 준비 완료 (싱글스레드 호환 모드)",
+          ? "엔진 준비 완료 (멀티스레드 실험 모드)"
+          : "엔진 준비 완료 (표준 안정 모드)",
       error: null
     });
 
