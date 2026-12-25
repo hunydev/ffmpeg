@@ -1,0 +1,37 @@
+{
+  "name": "ffmpeg-huny-dev",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:client": "vite --host 127.0.0.1 --port 5196",
+    "dev:worker": "wrangler dev --port 8796",
+    "build:client": "vite build",
+    "build": "npm run typecheck && npm run build:client",
+    "cf-typegen": "wrangler types",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "test": "vitest run",
+    "deploy:dry": "npm run build && NODE_OPTIONS=\"-r ./scripts/ipv4-only.cjs\" wrangler deploy --dry-run",
+    "deploy": "npm run build && NODE_OPTIONS=\"-r ./scripts/ipv4-only.cjs\" wrangler deploy"
+  },
+  "dependencies": {
+    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@ffmpeg/util": "^0.12.2",
+    "fflate": "^0.8.2",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250529.0",
+    "@tailwindcss/vite": "^4.1.7",
+    "@types/react": "^19.1.4",
+    "@types/react-dom": "^19.1.5",
+    "@vitejs/plugin-react": "^4.4.1",
+    "tailwindcss": "^4.1.7",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.4",
+    "wrangler": "^4.16.0"
+  }
+}

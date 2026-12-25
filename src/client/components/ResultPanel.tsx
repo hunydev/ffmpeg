@@ -1,0 +1,252 @@
+import { useState } from "react";
+import {
+  Archive,
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Loader2,
+  Square,
+  Terminal,
+  Wand2
+} from "lucide-react";
+import type { OutputArtifact } from "../../shared/types";
+import { formatBytes } from "../lib/formatters";
+import { downloadArtifactsAsZip } from "../lib/jobRunner";
+
+interface ResultPanelProps {
+  running: boolean;
+  progress: number;
+  statusLabel: string;
+  logs: string[];
+  error: string | null;
+  artifacts: OutputArtifact[];
+  onCancel: () => void;
+  onContinueWithArtifact: (artifact: OutputArtifact) => void;
+  onOpenCommandInCli: (command: string, outputName: string) => void;
+}
+
+export function ResultPanel({
+  running,
+  progress,
+  statusLabel,
+  logs,
+  error,
+  artifacts,
+  onCancel,
+  onContinueWithArtifact,
+  onOpenCommandInCli
+}: ResultPanelProps) {
+  const [showLogs, setShowLogs] = useState(false);
+
+  if (!running && !error && artifacts.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="space-y-4">
+      {/* Running Progress Card */}
+      {running && (
+        <div className="rounded-2xl border border-emerald-500/40 bg-white/95 p-5 shadow-lg shadow-emerald-500/5 dark:bg-slate-900/80">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Loader2 className="h-5 w-5 animate-spin text-emerald-500" />
+              <div>
+                <div className="text-sm font-bold text-slate-900 dark:text-white">
+                  {statusLabel || "브라우저에서 FFmpeg.wasm 처리 중..."}
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  파일은 서버에 전송되지 않고 내 기기 CPU에서 직접 인코딩됩니다
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono-code text-base font-bold text-emerald-600 dark:text-emerald-400">
+                {Math.round(progress * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={onCancel}
+                className="inline-flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-300"
+              >
+                <Square className="h-3 w-3 fill-current" />
+                중단
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 transition-all duration-200"
+              style={{ width: `${Math.max(4, Math.round(progress * 100))}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Friendly Error Card */}
+      {error && !running && (
+        <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-800 dark:text-rose-200">
+          <div className="font-bold">작업을 완료할 수 없었습니다</div>
+          <p className="mt-1 text-xs leading-relaxed opacity-90">{error}</p>
+        </div>
+      )}
+
+      {/* Completed Results */}
+      {artifacts.length > 0 && !running && (
+        <div className="rounded-2xl border border-emerald-500/35 bg-white/95 p-5 shadow-lg shadow-emerald-500/5 dark:bg-slate-900/75">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                작업 완료 ({artifacts.length}개 결과물)
+              </h3>
+            </div>
+            {artifacts.length > 1 && (
+              <button
+                type="button"
+                onClick={() => downloadArtifactsAsZip(artifacts)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-400"
+              >
+                <Archive className="h-3.5 w-3.5" />
+                전체 ZIP 일괄 다운로드
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-4">
+            {artifacts.map((art) => {
+              const deltaPct =
+                art.originalSize && art.originalSize > 0
+                  ? Math.round(((art.size - art.originalSize) / art.originalSize) * 100)
+                  : null;
+
+              return (
+                <div
+                  key={art.id}
+                  className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/60"
+                >
+                  {/* Result Media Preview */}
+                  {art.kind === "video" && (
+                    <div className="bg-black">
+                      <video
+                        src={art.url}
+                        controls
+                        className="mx-auto max-h-[320px] w-full object-contain"
+                      />
+                    </div>
+                  )}
+                  {art.kind === "image" && (
+                    <div className="flex justify-center bg-slate-950 p-3">
+                      <img
+                        src={art.url}
+                        alt={art.name}
+                        className="max-h-[300px] rounded-lg object-contain"
+                      />
+                    </div>
+                  )}
+                  {art.kind === "audio" && (
+                    <div className="bg-gradient-to-r from-slate-900 via-emerald-950/40 to-slate-900 p-4">
+                      <audio src={art.url} controls className="mx-auto w-full max-w-lg" />
+                    </div>
+                  )}
+
+                  {/* Metadata & Actions */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+                    <div className="min-w-0">
+                      <div className="truncate font-mono-code text-xs font-bold text-slate-900 dark:text-white">
+                        {art.name}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        {art.originalSize ? (
+                          <span className="inline-flex items-center gap-1">
+                            {formatBytes(art.originalSize)}
+                            <ArrowRight className="h-3 w-3" />
+                            <strong className="text-slate-800 dark:text-slate-200">
+                              {formatBytes(art.size)}
+                            </strong>
+                          </span>
+                        ) : (
+                          <span>{formatBytes(art.size)}</span>
+                        )}
+
+                        {deltaPct !== null && (
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 font-mono-code font-bold ${
+                              deltaPct <= 0
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                            }`}
+                          >
+                            {deltaPct <= 0 ? `${deltaPct}% 절감` : `+${deltaPct}%`}
+                          </span>
+                        )}
+
+                        <span>처리 시간 {(art.elapsedMs / 1000).toFixed(2)}초</span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {art.kind !== "other" && art.kind !== "subtitle" && (
+                        <button
+                          type="button"
+                          onClick={() => onContinueWithArtifact(art)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-emerald-500/60 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-emerald-300"
+                        >
+                          <Wand2 className="h-3.5 w-3.5 text-emerald-500" />
+                          이 결과로 이어서 편집
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenCommandInCli(art.command, art.name)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                        title="실행된 FFmpeg 명령어를 전문가 CLI 모드에서 편집"
+                      >
+                        <Terminal className="h-3.5 w-3.5" />
+                        CLI
+                      </button>
+
+                      <a
+                        href={art.url}
+                        download={art.name}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-2 text-xs font-bold text-white shadow-md shadow-emerald-500/20 transition hover:brightness-110"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        다운로드
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Collapsible FFmpeg Engine Log Console */}
+      {logs.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white/80 dark:border-slate-800 dark:bg-slate-900/50">
+          <button
+            type="button"
+            onClick={() => setShowLogs((v) => !v)}
+            className="flex w-full items-center justify-between px-3.5 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Terminal className="h-3.5 w-3.5" />
+              FFmpeg 실행 로그 보기 ({logs.length}줄)
+            </span>
+            {showLogs ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
+          {showLogs && (
+            <pre className="max-h-56 overflow-auto border-t border-slate-200 bg-slate-950 p-3 font-mono-code text-[11px] leading-relaxed text-slate-300 dark:border-slate-800">
+              {logs.join("\n")}
+            </pre>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
